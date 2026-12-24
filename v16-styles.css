@@ -357,6 +357,79 @@
   .holiday-name { font-size: 13px; font-weight: 700; color: #14365d; margin-top: 2px; }
   .holiday-note { font-size: 10.5px; color: #64748b; margin-top: 4px; }
 
+  /* Master Timeline (Simplified Gantt) */
+  .timeline-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .timeline-toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .timeline-scale-group { display: inline-flex; gap: 4px; }
+  .timeline-scale-group .secondary-button.is-active {
+    background: #4f7df3; border-color: #4f7df3; color: #fff;
+  }
+  .timeline-legend {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 10px; font-size: 11px; color: #475569;
+  }
+  .timeline-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .timeline-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+  .gantt-scroll {
+    overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff;
+    box-shadow: 0 4px 18px rgba(21,59,99,.05);
+  }
+  .gantt-table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
+  .gantt-sticky-head, .gantt-sticky-cell {
+    position: sticky; left: 0; z-index: 3; width: 230px; min-width: 230px; max-width: 230px;
+    border-right: 1px solid #cbd5e1; border-bottom: 1px solid #e2e8f0;
+    background: #fff; text-align: left;
+  }
+  .gantt-sticky-head { background: #f8fafc; padding: 8px 12px; font-size: 11.5px; font-weight: 800; color: #14365d; z-index: 4; }
+  .gantt-day-th {
+    width: 34px; min-width: 34px; padding: 6px 2px; text-align: center;
+    background: #f8fafc; color: #475569; font-size: 10px; font-weight: 700;
+    border-right: 1px solid #f1f5f9; border-bottom: 1px solid #e2e8f0;
+  }
+  .gantt-day-th.is-weekend { background: #f1f5f9; color: #94a3b8; }
+  .gantt-day-th.is-holiday { background: #fee2e2; color: #b91c1c; }
+  .gantt-day-th.is-today { background: #2563eb; color: #fff; }
+  .gantt-day-dow { display: block; font-size: 9px; font-weight: 600; opacity: .85; }
+  .gantt-proj-row .gantt-sticky-cell {
+    background: #eff6ff; padding: 8px 10px; cursor: pointer; font-weight: 800; font-size: 12px; color: #14365d;
+  }
+  .gantt-proj-row .gantt-cell { background: #f8fafc; }
+  .gantt-proj-toggle {
+    display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent;
+    padding: 0; font: inherit; font-weight: 800; color: #14365d; cursor: pointer; text-align: left;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .gantt-task-row .gantt-sticky-cell { padding: 6px 10px 6px 24px; font-size: 11.5px; }
+  .gantt-task-btn {
+    border: 0; background: transparent; padding: 0; font: inherit; color: #1f2a37; font-weight: 600;
+    cursor: pointer; text-align: left; display: block; width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .gantt-task-btn:hover { color: #2563eb; text-decoration: underline; }
+  .gantt-task-owner { font-size: 10px; color: #64748b; }
+  .gantt-cell {
+    position: relative; height: 32px; padding: 0; vertical-align: middle; text-align: center;
+    border-right: 1px solid #f1f5f9; border-bottom: 1px solid #e2e8f0;
+  }
+  .gantt-cell.is-weekend { background: #f8fafc; }
+  .gantt-cell.is-holiday { background: #fff1f2; }
+  .gantt-cell.is-today { box-shadow: inset 2px 0 0 #2563eb; }
+  .gantt-bar-seg {
+    display: block; width: 100%; height: 16px; border: 0; padding: 0; cursor: pointer;
+    background: #2563eb; opacity: .9;
+  }
+  .gantt-bar-seg:hover { opacity: 1; filter: brightness(.95); }
+  .gantt-bar-seg.is-start { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+  .gantt-bar-seg.is-end { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+  .gantt-milestone-btn {
+    border: 0; background: transparent; color: #7c3aed; font-size: 15px; line-height: 1;
+    cursor: pointer; padding: 2px; transition: transform .12s;
+  }
+  .gantt-milestone-btn:hover { transform: scale(1.25); }
+
   /* Sidebar Profile Switcher & Settings */
   .side-profile-btn {
     margin-top: auto; width: 100%; display: flex; align-items: center; gap: 10px;

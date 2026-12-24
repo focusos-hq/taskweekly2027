@@ -21,7 +21,7 @@ const pages = {
   "my-tasks": { title: "My Tasks", eyebrow: "WORKSPACE", badge: "งานของโปรไฟล์ที่เลือก" },
   projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "โครงการและจำนวนงาน" },
   production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุกโครงการ" },
-  timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "รอเชื่อม Timeline" },
+  timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "Gantt Chart แยกตามโครงการ" },
   calendar: { title: "Master Calendar", eyebrow: "OVERVIEW", badge: "ปฏิทินตามวันส่งงาน" },
   "time-off": { title: "วันลา/วันหยุด", eyebrow: "OVERVIEW", badge: "วันลาทีมและวันหยุดบริษัท 2570" },
   settings: { title: "Settings", eyebrow: "MANAGE", badge: "สมาชิกและสิทธิ์" }
@@ -42,10 +42,14 @@ const state = {
   tasks: Array.isArray(bootstrap.tasks) ? bootstrap.tasks : [],
   holidays: Array.isArray(bootstrap.holidays) ? bootstrap.holidays : [],
   leaves: Array.isArray(bootstrap.leaves) ? bootstrap.leaves : [],
+  projectEvents: Array.isArray(bootstrap.projectEvents) ? bootstrap.projectEvents : [],
   view: "weekly",
   weeklyTab: "overview",
   selectedProjectId: "",
   showArchivedProjects: false,
+  tlScale: "week",
+  tlOffset: 0,
+  tlCollapsed: Object.create(null),
   activeMember: null,
   weekOffset: 0,
   composer: null, // { memberId, dateIso, value, message }
@@ -239,11 +243,13 @@ function initDropdowns() {
   projFilter.appendChild(allProjOpt);
 
   const taskProj = document.getElementById("taskProjectInput");
+  const eventProj = document.getElementById("eventProjectInput");
   taskProj.textContent = "";
   const blankProj = document.createElement("option");
   blankProj.value = "";
   blankProj.textContent = "— ไม่ระบุโครงการ —";
   taskProj.appendChild(blankProj);
+  if (eventProj) eventProj.textContent = "";
 
   projects.forEach((p) => {
     const o1 = document.createElement("option");
@@ -252,6 +258,7 @@ function initDropdowns() {
     projFilter.appendChild(o1);
     if (p.status !== "archived") {
       taskProj.appendChild(o1.cloneNode(true));
+      if (eventProj) eventProj.appendChild(o1.cloneNode(true));
     }
   });
   projFilter.value = projectById.has(prevProjFilter) ? prevProjFilter : "";
@@ -1186,6 +1193,177 @@ function renderCalendar(list) {
   }
 }
 
+const EVENT_TYPE_LABELS = {
+  setup: "ติดตั้ง",
+  event: "วันงาน",
+  teardown: "รื้อถอน",
+  other: "อื่น ๆ"
+};
+
+function getTimelineDays() {
+  const todayIso = getBangkokTodayIso();
+  const p = todayIso.split("-").map(Number);
+  const dowLabels = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+  const days = [];
+  if (state.tlScale === "month") {
+    const base = new Date(Date.UTC(p[0], p[1] - 1 + state.tlOffset, 1));
+    const y = base.getUTCFullYear();
+    const m = base.getUTCMonth();
+    const total = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    for (let d = 1; d <= total; d += 1) {
+      const dt = new Date(Date.UTC(y, m, d));
+      const iso = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const dow = dt.getUTCDay();
+      days.push({ iso, dayNum: d, dow: dowLabels[dow], isWeekend: dow === 0 || dow === 6, isToday: iso === todayIso });
+    }
+  } else {
+    const base = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    const dowMon = (base.getUTCDay() + 6) % 7;
+    base.setUTCDate(base.getUTCDate() - dowMon + state.tlOffset * 7);
+    for (let i = 0; i < 14; i += 1) {
+      const dt = new Date(base.getTime());
+      dt.setUTCDate(base.getUTCDate() + i);
+      const y = dt.getUTCFullYear();
+      const m = dt.getUTCMonth() + 1;
+      const d = dt.getUTCDate();
+      const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const dow = dt.getUTCDay();
+      days.push({ iso, dayNum: d, dow: dowLabels[dow], isWeekend: dow === 0 || dow === 6, isToday: iso === todayIso });
+    }
+  }
+  return days;
+}
+
+function getTimelineBarColor(task, todayIso) {
+  if (task.status === "completed") return "#16a34a";
+  if (task.due_date && task.due_date < todayIso) return "#dc2626";
+  if (task.status === "in_progress") return "#2563eb";
+  if (task.status === "review") return "#eab308";
+  if (task.status === "waiting") return "#f97316";
+  return "#64748b";
+}
+
+function renderTimelineView(filteredTasks) {
+  document.getElementById("tlScaleWeekBtn").classList.toggle("is-active", state.tlScale === "week");
+  document.getElementById("tlScaleMonthBtn").classList.toggle("is-active", state.tlScale === "month");
+
+  const days = getTimelineDays();
+  const todayIso = getBangkokTodayIso();
+  document.getElementById("tlRangeLabel").textContent = `${formatThaiDateShort(days[0].iso)} – ${formatThaiDateShort(days[days.length - 1].iso)}`;
+
+  const wrap = document.getElementById("timelineGanttWrap");
+  wrap.textContent = "";
+
+  const pf = document.getElementById("projectFilter").value;
+  const activeProjects = projects.filter((p) => p.status !== "archived" && (!pf || p.project_id === pf));
+
+  const table = document.createElement("table");
+  table.className = "gantt-table";
+
+  const thead = document.createElement("thead");
+  const hrow = document.createElement("tr");
+  const stickyTh = document.createElement("th");
+  stickyTh.className = "gantt-sticky-head";
+  stickyTh.textContent = "Project / Task";
+  hrow.appendChild(stickyTh);
+
+  days.forEach((d) => {
+    const th = document.createElement("th");
+    const isHol = getHolidaysOnDate(d.iso).length > 0;
+    th.className = "gantt-day-th" + (d.isToday ? " is-today" : "") + (isHol ? " is-holiday" : "") + (d.isWeekend ? " is-weekend" : "");
+    th.innerHTML = `<span class="gantt-day-dow">${d.dow}</span>${d.dayNum}`;
+    hrow.appendChild(th);
+  });
+  thead.appendChild(hrow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+
+  activeProjects.forEach((proj) => {
+    const projTasks = filteredTasks.filter((t) => t.project_id === proj.project_id);
+    const projEvents = state.projectEvents.filter((ev) => ev.project_id === proj.project_id);
+    const collapsed = Boolean(state.tlCollapsed[proj.project_id]);
+
+    const prow = document.createElement("tr");
+    prow.className = "gantt-proj-row";
+    const pCell = document.createElement("th");
+    pCell.className = "gantt-sticky-cell";
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "gantt-proj-toggle";
+    toggleBtn.textContent = `${collapsed ? "▸" : "▾"} ${proj.project_name} (${projTasks.length})`;
+    toggleBtn.addEventListener("click", () => {
+      state.tlCollapsed[proj.project_id] = !collapsed;
+      renderCurrentView();
+    });
+    pCell.appendChild(toggleBtn);
+    prow.appendChild(pCell);
+
+    days.forEach((d) => {
+      const td = document.createElement("td");
+      const isHol = getHolidaysOnDate(d.iso).length > 0;
+      td.className = "gantt-cell" + (d.isToday ? " is-today" : "") + (isHol ? " is-holiday" : "") + (d.isWeekend ? " is-weekend" : "");
+      const dayEvents = projEvents.filter((ev) => ev.start_date <= d.iso && ev.end_date >= d.iso);
+      dayEvents.forEach((ev) => {
+        const mBtn = document.createElement("button");
+        mBtn.type = "button";
+        mBtn.className = "gantt-milestone-btn";
+        mBtn.title = `${EVENT_TYPE_LABELS[ev.event_type] || "Milestone"}: ${ev.event_name}` + (ev.venue ? ` (${ev.venue})` : "");
+        mBtn.textContent = "◆";
+        mBtn.addEventListener("click", () => openEventModal(ev));
+        td.appendChild(mBtn);
+      });
+      prow.appendChild(td);
+    });
+    tbody.appendChild(prow);
+
+    if (!collapsed) {
+      projTasks.forEach((task) => {
+        const trow = document.createElement("tr");
+        trow.className = "gantt-task-row";
+        const tCell = document.createElement("th");
+        tCell.className = "gantt-sticky-cell";
+        const tBtn = document.createElement("button");
+        tBtn.type = "button";
+        tBtn.className = "gantt-task-btn";
+        tBtn.textContent = task.title;
+        tBtn.title = task.title;
+        tBtn.addEventListener("click", () => openTaskModal(task));
+        const owner = memberById.get(task.owner_member_id);
+        const sub = document.createElement("div");
+        sub.className = "gantt-task-owner";
+        sub.textContent = [owner ? owner.display_name : "ยังไม่มอบหมาย", task.start_date || task.due_date ? formatThaiDateRange(task.start_date || task.due_date, task.due_date || task.start_date) : "ยังไม่ระบุวัน"].join(" · ");
+        tCell.append(tBtn, sub);
+        trow.appendChild(tCell);
+
+        const barStart = task.start_date || task.due_date || task.scheduled_date;
+        const barEnd = task.due_date || task.start_date || task.scheduled_date;
+        const barColor = getTimelineBarColor(task, todayIso);
+
+        days.forEach((d) => {
+          const td = document.createElement("td");
+          const isHol = getHolidaysOnDate(d.iso).length > 0;
+          td.className = "gantt-cell" + (d.isToday ? " is-today" : "") + (isHol ? " is-holiday" : "") + (d.isWeekend ? " is-weekend" : "");
+          if (barStart && barEnd && d.iso >= barStart && d.iso <= barEnd) {
+            const seg = document.createElement("button");
+            seg.type = "button";
+            seg.className = "gantt-bar-seg" + (d.iso === barStart ? " is-start" : "") + (d.iso === barEnd ? " is-end" : "");
+            seg.style.background = barColor;
+            seg.title = `${task.title} (${formatThaiDateRange(barStart, barEnd)})`;
+            seg.addEventListener("click", () => openTaskModal(task));
+            td.appendChild(seg);
+          }
+          trow.appendChild(td);
+        });
+        tbody.appendChild(trow);
+      });
+    }
+  });
+
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+}
+
 function renderTimeOffView() {
   document.getElementById("leaveCountLabel").textContent = String(state.leaves.length);
   document.getElementById("holidayCountLabel").textContent = String(state.holidays.length);
@@ -1324,7 +1502,7 @@ function renderCurrentView() {
     b.setAttribute("aria-pressed", String(act));
   });
   document.getElementById("weekNav").hidden = !(view === "weekly" && state.weeklyTab === "overview");
-  const showFilters = view === "weekly" || view === "my-tasks" || view === "calendar" || view === "production";
+  const showFilters = view === "weekly" || view === "my-tasks" || view === "calendar" || view === "production" || view === "timeline";
   document.getElementById("filterBar").hidden = !showFilters;
   document.getElementById("memberFilter").hidden = view === "my-tasks";
   document.getElementById("metricsBar").hidden = view === "settings" || view === "timeline" || view === "time-off";
@@ -1334,6 +1512,7 @@ function renderCurrentView() {
   document.getElementById("kanbanView").hidden = true;
   document.getElementById("projectsView").hidden = true;
   document.getElementById("productionView").hidden = true;
+  document.getElementById("timelineView").hidden = true;
   document.getElementById("calendarView").hidden = true;
   document.getElementById("timeOffView").hidden = true;
   document.getElementById("placeholderView").hidden = true;
@@ -1360,6 +1539,9 @@ function renderCurrentView() {
   } else if (view === "production") {
     document.getElementById("productionView").hidden = false;
     renderProductionView(filtered);
+  } else if (view === "timeline") {
+    document.getElementById("timelineView").hidden = false;
+    renderTimelineView(filtered);
   } else if (view === "calendar") {
     document.getElementById("calendarView").hidden = false;
     renderCalendar(filtered);
@@ -1600,6 +1782,104 @@ projectForm.addEventListener("submit", (e) => {
 
 document.getElementById("newProductionTaskBtn").addEventListener("click", () => {
   openTaskModal(null, "", "", "", "production");
+});
+
+// Milestone Modal (Project_Events)
+const eventModal = document.getElementById("eventModal");
+const eventForm = document.getElementById("eventForm");
+const eventFormStatus = document.getElementById("eventFormStatus");
+const deleteEventBtn = document.getElementById("deleteEventBtn");
+
+function openEventModal(ev = null) {
+  eventFormStatus.textContent = "";
+  const isEdit = Boolean(ev && ev.event_id);
+  const today = getBangkokTodayIso();
+  document.getElementById("eventModalEyebrow").textContent = isEdit ? `EDIT MILESTONE · ${ev.event_id}` : "PROJECT MILESTONE";
+  document.getElementById("eventModalTitle").textContent = isEdit ? "แก้ไข Milestone" : "เพิ่ม Milestone";
+  document.getElementById("eventIdInput").value = isEdit ? ev.event_id : "";
+  document.getElementById("eventProjectInput").value = isEdit ? ev.project_id : (document.getElementById("projectFilter").value || (projects[0] ? projects[0].project_id : ""));
+  document.getElementById("eventTypeInput").value = isEdit ? ev.event_type : "event";
+  document.getElementById("eventNameInput").value = isEdit ? ev.event_name : "";
+  document.getElementById("eventStartDateInput").value = isEdit ? ev.start_date : today;
+  document.getElementById("eventEndDateInput").value = isEdit ? ev.end_date : today;
+  document.getElementById("eventVenueInput").value = isEdit ? (ev.venue || "") : "";
+  document.getElementById("eventNotesInput").value = isEdit ? (ev.notes || "") : "";
+  deleteEventBtn.hidden = !isEdit;
+  eventModal.hidden = false;
+}
+function closeEventModal() {
+  if (state.saving) return;
+  eventModal.hidden = true;
+}
+
+document.getElementById("newMilestoneBtn").addEventListener("click", () => openEventModal(null));
+document.getElementById("eventModalClose").addEventListener("click", closeEventModal);
+document.getElementById("cancelEventModalBtn").addEventListener("click", closeEventModal);
+eventModal.addEventListener("click", (e) => { if (e.target === eventModal) closeEventModal(); });
+
+document.getElementById("tlScaleWeekBtn").addEventListener("click", () => { state.tlScale = "week"; state.tlOffset = 0; renderCurrentView(); });
+document.getElementById("tlScaleMonthBtn").addEventListener("click", () => { state.tlScale = "month"; state.tlOffset = 0; renderCurrentView(); });
+document.getElementById("tlPrevBtn").addEventListener("click", () => { state.tlOffset -= 1; renderCurrentView(); });
+document.getElementById("tlNextBtn").addEventListener("click", () => { state.tlOffset += 1; renderCurrentView(); });
+document.getElementById("tlTodayBtn").addEventListener("click", () => { state.tlOffset = 0; renderCurrentView(); });
+
+eventForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (state.saving) return;
+  const eventId = document.getElementById("eventIdInput").value.trim();
+  const payload = {
+    event_id: eventId,
+    project_id: document.getElementById("eventProjectInput").value,
+    event_type: document.getElementById("eventTypeInput").value,
+    event_name: document.getElementById("eventNameInput").value.trim(),
+    start_date: document.getElementById("eventStartDateInput").value,
+    end_date: document.getElementById("eventEndDateInput").value || document.getElementById("eventStartDateInput").value,
+    venue: document.getElementById("eventVenueInput").value.trim(),
+    notes: document.getElementById("eventNotesInput").value.trim()
+  };
+  if (!payload.event_name || !payload.start_date) {
+    eventFormStatus.textContent = "กรุณาระบุชื่อและวันที่";
+    return;
+  }
+  state.saving = true;
+  document.getElementById("saveEventBtn").disabled = true;
+  eventFormStatus.textContent = "กำลังบันทึก Milestone...";
+  const runner = google.script.run
+    .withSuccessHandler((res) => {
+      state.saving = false;
+      document.getElementById("saveEventBtn").disabled = false;
+      if (res && Array.isArray(res.projectEvents)) state.projectEvents = res.projectEvents;
+      eventModal.hidden = true;
+      showToast(eventId ? "อัปเดต Milestone แล้ว ✓" : "เพิ่ม Milestone แล้ว ✓");
+      renderCurrentView();
+    })
+    .withFailureHandler((err) => {
+      state.saving = false;
+      document.getElementById("saveEventBtn").disabled = false;
+      eventFormStatus.textContent = "บันทึกไม่สำเร็จ: " + (err && err.message ? err.message : err);
+    });
+  if (eventId) runner.apiUpdateProjectEvent(payload);
+  else runner.apiCreateProjectEvent(payload);
+});
+
+deleteEventBtn.addEventListener("click", () => {
+  const eventId = document.getElementById("eventIdInput").value.trim();
+  if (!eventId || state.saving) return;
+  if (!confirm("ยืนยันลบ Milestone นี้?")) return;
+  state.saving = true;
+  google.script.run
+    .withSuccessHandler((res) => {
+      state.saving = false;
+      if (res && Array.isArray(res.projectEvents)) state.projectEvents = res.projectEvents;
+      eventModal.hidden = true;
+      showToast("ลบ Milestone แล้ว");
+      renderCurrentView();
+    })
+    .withFailureHandler((err) => {
+      state.saving = false;
+      eventFormStatus.textContent = "ลบไม่สำเร็จ: " + (err && err.message ? err.message : err);
+    })
+    .apiDeleteProjectEvent(eventId);
 });
 
 // Leave Modal

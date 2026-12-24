@@ -1200,7 +1200,8 @@
       const dd = String(day).padStart(2, "0");
       const key = `${year}-${mm}-${dd}`;
       const cell = document.createElement("div");
-      cell.className = "cal-cell" + (key === todayStr ? " is-today" : "");
+      const dayHolidays = getHolidaysOnDate(key);
+      cell.className = "cal-cell" + (key === todayStr ? " is-today" : "") + (dayHolidays.length ? " is-holiday" : "");
       const num = document.createElement("div");
       num.className = "cal-date-num";
       num.textContent = String(day);

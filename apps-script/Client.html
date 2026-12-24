@@ -996,18 +996,19 @@ function renderCalendar(list) {
     const mm = String(month + 1).padStart(2, "0");
     const dd = String(day).padStart(2, "0");
     const key = `${year}-${mm}-${dd}`;
+    const dayHolidays = getHolidaysOnDate(key);
     const cell = document.createElement("div");
-    cell.className = "cal-cell" + (key === todayStr ? " is-today" : "");
+    cell.className = "cal-cell" + (key === todayStr ? " is-today" : "") + (dayHolidays.length ? " is-holiday" : "");
     const num = document.createElement("div");
     num.className = "cal-date-num";
     num.textContent = String(day);
     cell.appendChild(num);
 
-    getHolidaysOnDate(key).forEach((h) => {
+    dayHolidays.forEach((h) => {
       const hp = document.createElement("div");
       hp.className = "cal-holiday-pill";
       hp.title = [h.holiday_name, h.notes].filter(Boolean).join(" · ");
-      hp.textContent = `วันหยุด: ${h.holiday_name}`;
+      hp.textContent = h.holiday_name;
       cell.appendChild(hp);
     });
 

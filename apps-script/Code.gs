@@ -977,7 +977,22 @@ function apiDeleteProject(projectId) {
       }
     }
 
-    // 3. Delete project row from Projects
+    // 3. Delete Project_Events belonging to this project
+    var evSheet = ss.getSheetByName("Project_Events");
+    if (evSheet && evSheet.getLastRow() >= 2) {
+      var eInfo = getHeaderMap_(evSheet);
+      var eProjCol = eInfo.map.project_id;
+      if (eProjCol) {
+        var eIds = evSheet.getRange(2, eProjCol, evSheet.getLastRow() - 1, 1).getDisplayValues();
+        for (var e = eIds.length - 1; e >= 0; e -= 1) {
+          if (String(eIds[e][0] || "").trim() === cleanId) {
+            evSheet.deleteRow(e + 2);
+          }
+        }
+      }
+    }
+
+    // 4. Delete project row from Projects
     var projSheet = ss.getSheetByName("Projects");
     if (!projSheet) throw new Error("Projects tab missing");
     var pInfo = getHeaderMap_(projSheet);
@@ -997,7 +1012,8 @@ function apiDeleteProject(projectId) {
       project_id: cleanId,
       deleted_tasks_count: deletedTasksCount,
       projects: fresh.projects,
-      tasks: fresh.tasks
+      tasks: fresh.tasks,
+      projectEvents: fresh.projectEvents
     };
   });
 }

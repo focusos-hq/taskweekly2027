@@ -244,8 +244,6 @@
   }
   .project-card:hover { transform: translateY(-2px); border-color: #93c5fd; }
   .project-card strong { display: block; font-size: 13px; }
-  .project-event-date { margin-top:6px; color:#1d4ed8; font-size:12px; font-weight:600; line-height:1.5; }
-  .project-event-date.is-empty { color:#64748b; font-weight:400; }
   .project-card small { display: block; margin-top: 6px; color: #64748b; font-size: 10.5px; }
   .project-detail-bar {
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;

@@ -4,11 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#edf5ff">
-    <meta name="description" content="Task Weekly 2027 — visual sample">
+    <meta name="description" content="FocusOS Task Weekly 2027 — v16 interactive preview with sample data">
     <title>FocusOS · Task Weekly</title>
     <link rel="icon" type="image/png" href="assets/focusos-mark.png">
-    <link rel="stylesheet" href="styles.css?v=greeting">
-    <script src="app.js?v=greeting" defer></script>
+    <link rel="stylesheet" href="styles.css?v=v16">
+    <link rel="stylesheet" href="v16-styles.css?v=v16">
+    <script src="app.js?v=v16" defer></script>
   </head>
   <body>
     <div class="app-frame" id="appFrame">
@@ -16,12 +17,10 @@
         <button class="nav-toggle" id="navToggle" type="button" aria-label="ย่อเมนู" aria-expanded="true" title="ย่อเมนู">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg>
         </button>
-
         <a class="nav-brand" href="./" aria-label="FocusOS Task Weekly home">
           <img class="nav-mark" src="assets/focusos-mark.png" alt="">
           <span class="nav-title"><strong>FocusOS</strong><small>Task Weekly</small></span>
         </a>
-
         <nav class="tab-menu" aria-label="แท็บเมนู">
           <div class="nav-section-label">WORK</div>
           <button class="tab-button active" type="button" data-view="weekly" aria-current="page">
@@ -36,7 +35,6 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
             <span>Projects</span>
           </button>
-
           <div class="nav-section-label">OVERVIEW</div>
           <button class="tab-button" type="button" data-view="timeline">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h8M3 12h14M3 18h18"/></svg>
@@ -50,18 +48,20 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m5 5-3 3-2-2"/></svg>
             <span>วันลา/วันหยุด</span>
           </button>
-
           <div class="nav-section-label">MANAGE</div>
           <button class="tab-button" type="button" data-view="settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/></svg>
             <span>Settings</span>
           </button>
         </nav>
-
-        <div class="side-note">
-          <span class="sample-dot"></span>
-          <span class="side-note-copy"><strong>Sample mode</strong><small>ยังไม่มีข้อมูลจริง</small></span>
-        </div>
+        <button type="button" class="side-profile-btn" id="profilePill" title="เปลี่ยนโปรไฟล์ผู้ใช้งาน">
+          <span class="profile-avatar" id="profilePillAvatar"></span>
+          <span class="side-note-copy profile-meta">
+            <strong id="profilePillName">เลือกโปรไฟล์</strong>
+            <small id="profilePillRole">โหมดตัวอย่าง</small>
+          </span>
+          <span class="side-profile-chevron" aria-hidden="true">⌄</span>
+        </button>
       </aside>
 
       <main class="app-shell">
@@ -75,21 +75,9 @@
               </div>
             </div>
             <div class="topbar-actions">
-              <label class="wallpaper-picker">
-                <span>พื้นหลัง</span>
-                <select id="wallpaperSelect">
-                  <option value="soft">ฟ้าอ่อน</option>
-                  <option value="sky">ฟ้าท้องฟ้า</option>
-                  <option value="bright">ฟ้าสว่าง</option>
-                  <option value="dark">ฟ้าเข้ม</option>
-                  <option value="cloud">เมฆอ่อน</option>
-                  <option value="white">ขาว</option>
-                </select>
-              </label>
-              <span class="connection-badge"><span aria-hidden="true"></span>Sample · ไม่เชื่อมต่อ Sheets</span>
+              <span class="connection-badge"><span aria-hidden="true"></span>Sample v16 · ข้อมูลตัวอย่าง</span>
             </div>
           </div>
-
           <section class="greeting-card" id="greetingCard" aria-label="คำทักทาย">
             <div>
               <p class="greeting-kicker" id="greetingPeriod"></p>
@@ -97,7 +85,6 @@
               <p id="greetingCopy"></p>
               <p id="greetingNote"></p>
             </div>
-            <span class="greeting-symbol" aria-hidden="true">✦</span>
           </section>
         </header>
 
@@ -107,7 +94,9 @@
               <p class="eyebrow" id="sectionEyebrow">WORKSPACE</p>
               <h2 id="sectionTitle">Task Weekly</h2>
             </div>
-            <span class="week-chip"><span aria-hidden="true">◷</span> สัปดาห์ตัวอย่าง</span>
+            <div class="heading-actions">
+              <button type="button" class="primary-button" id="newTaskBtn">+ สร้างงานใหม่</button>
+            </div>
           </div>
 
           <nav class="view-tabs" id="weeklyTabs" aria-label="มุมมอง Task Weekly">
@@ -115,37 +104,202 @@
             <button type="button" class="view-tab" data-week-tab="kanban" aria-pressed="false">Kanban</button>
           </nav>
 
-          <section class="metrics" aria-label="สรุปตัวอย่าง">
-            <article class="metric-card"><span>All tasks</span><strong>—</strong><small>ไม่มีข้อมูลงาน</small></article>
-            <article class="metric-card"><span>To do</span><strong>—</strong><small>ยังไม่เชื่อมต่อ</small></article>
-            <article class="metric-card"><span>In review</span><strong>—</strong><small>ยังไม่เชื่อมต่อ</small></article>
-            <article class="metric-card metric-accent"><span>Priority</span><strong>—</strong><small>ไม่มีข้อมูลงาน</small></article>
+          <section class="metrics" id="metricsBar" aria-label="สรุปงาน">
+            <article class="metric-card"><span>Total Tasks</span><strong id="metricAll">0</strong></article>
+            <article class="metric-card"><span>To Do</span><strong id="metricActive">0</strong></article>
+            <article class="metric-card"><span>Review</span><strong id="metricReview">0</strong></article>
+            <article class="metric-card metric-urgent"><span>งานด่วน</span><strong id="metricUrgent">0</strong></article>
           </section>
 
-          <section class="demo-panel" id="demoPanel" aria-live="polite">
+          <section class="demo-panel" aria-live="polite">
             <div class="panel-heading">
               <div>
                 <p class="eyebrow" id="panelEyebrow">WEEKLY OVERVIEW</p>
-                <h3 id="panelTitle">Weekly task board</h3>
+                <h3 id="panelTitle">Task Weekly</h3>
               </div>
-              <span class="empty-label">SAMPLE PREVIEW</span>
+              <div class="week-nav" id="weekNav">
+                <button type="button" class="week-nav-btn" id="weekPrevBtn" aria-label="สัปดาห์ก่อน">‹</button>
+                <button type="button" class="week-nav-label" id="weekTodayBtn" title="กลับสัปดาห์นี้">สัปดาห์นี้</button>
+                <button type="button" class="week-nav-btn" id="weekNextBtn" aria-label="สัปดาห์ถัดไป">›</button>
+                <span class="week-range-text" id="weekRangeText"></span>
+              </div>
             </div>
-            <div class="empty-state" id="emptyState">
-              <span class="empty-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="30" rx="5"/><path d="M16 6v8m16-8v8M8 19h32m-23 8 4 4 8-8"/></svg>
-              </span>
-              <h4 id="emptyTitle">ยังไม่มีข้อมูลงาน</h4>
-              <p id="emptyCopy">พื้นที่นี้เว้นว่างไว้สำหรับเชื่อมต่อ Google Sheets ในขั้นตอนถัดไป</p>
-              <span class="empty-footnote">หน้านี้เป็นเพียงตัวอย่างหน้าตา ไม่มีข้อมูลงานจริง</span>
+
+            <div class="project-content">
+              <div class="filter-bar" id="filterBar">
+                <input type="search" id="searchInput" placeholder="ค้นหาชื่องาน..." aria-label="ค้นหาชื่องาน">
+                <select id="projectFilter" aria-label="กรองตามโครงการ">
+                  <option value="">ทุกโครงการ</option>
+                </select>
+                <select id="memberFilter" aria-label="กรองตามผู้รับผิดชอบ">
+                  <option value="">ทุกทีม</option>
+                </select>
+                <select id="statusFilter" aria-label="กรองตามสถานะ">
+                  <option value="">ทุกสถานะ</option>
+                  <option value="not_started">ยังไม่เริ่ม</option>
+                  <option value="in_progress">กำลังทำ</option>
+                  <option value="review">รอตรวจ</option>
+                  <option value="waiting">รอข้อมูล</option>
+                  <option value="completed">เสร็จแล้ว</option>
+                </select>
+              </div>
+
+              <p class="load-message" id="statusToast" role="status" hidden></p>
+
+              <!-- Task Weekly Matrix (Member x Mon-Fri) -->
+              <div id="weeklyMatrixView"></div>
+
+              <!-- Task List (My Tasks) -->
+              <div id="taskListView" hidden></div>
+
+              <!-- Kanban Board -->
+              <div id="kanbanView" class="kanban-board" hidden></div>
+
+              <!-- Projects Grid & Project Detail Task List -->
+              <div id="projectsView" hidden>
+                <div id="projectGridWrap">
+                  <p class="load-message" id="projectMessage"></p>
+                  <div class="project-grid" id="projectGrid"></div>
+                </div>
+                <div id="projectDetailWrap" hidden>
+                  <div class="project-detail-bar">
+                    <div class="project-detail-left">
+                      <button type="button" class="secondary-button" id="projectBackBtn">← กลับไปรวมโครงการ</button>
+                      <div>
+                        <h4 id="projectDetailTitle"></h4>
+                        <small id="projectDetailMeta"></small>
+                      </div>
+                    </div>
+                    <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
+                  </div>
+                  <div id="projectDetailTaskList"></div>
+                </div>
+              </div>
+
+              <!-- Master Calendar -->
+              <div id="calendarView" hidden>
+                <div class="calendar-toolbar">
+                  <button type="button" class="secondary-button" id="calPrevBtn">← เดือนก่อน</button>
+                  <strong id="calMonthLabel"></strong>
+                  <div class="calendar-toolbar-right">
+                    <button type="button" class="secondary-button" id="calTodayBtn">วันนี้</button>
+                    <button type="button" class="secondary-button" id="calNextBtn">เดือนถัดไป →</button>
+                  </div>
+                </div>
+                <div class="calendar-grid" id="calendarGrid"></div>
+              </div>
+
+              <!-- Placeholder views (Timeline / Time-off) -->
+              <div id="placeholderView" class="empty-state" hidden>
+                <h4 id="placeholderTitle">กำลังพัฒนา</h4>
+                <p id="placeholderCopy">มุมมองนี้จะเชื่อมข้อมูลในขั้นตอนถัดไป</p>
+              </div>
+
+              <!-- Settings View -->
+              <div class="settings-panel" id="settingsPanel" hidden>
+                <div class="account-summary-card">
+                  <div>
+                    <div class="eyebrow">SAMPLE PREVIEW SESSION</div>
+                    <strong>sample-team@example.com</strong>
+                    <small id="settingsSessionHint">
+                      หน้าตัวอย่างบน GitHub Pages · ใช้ข้อมูลจำลองในหน่วยความจำเท่านั้น ไม่เชื่อมต่อ Google Sheets
+                    </small>
+                  </div>
+                  <button type="button" class="secondary-button" id="openProfilePickerBtn">เปลี่ยนโปรไฟล์</button>
+                </div>
+
+                <div class="members-section-head">
+                  <h4>สมาชิกทีมตัวอย่าง (<span id="memberCountLabel">0</span> คน)</h4>
+                  <small>ข้อมูลจำลองสำหรับหน้า Preview</small>
+                </div>
+                <div class="member-grid" id="memberGrid"></div>
+              </div>
             </div>
           </section>
-
           <footer class="page-footer">
             <span>FocusOS Task Weekly</span>
-            <span>Visual sample · Data connection pending</span>
+            <span>v16 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
           </footer>
         </div>
       </main>
+    </div>
+
+    <!-- Profile Switcher Modal -->
+    <div class="profile-modal-backdrop" id="profileModal" hidden>
+      <div class="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow">FOCUSOS TEAM PROFILE</div>
+            <h3 id="profileModalTitle">เลือกโปรไฟล์ผู้ใช้งาน</h3>
+            <p class="profile-modal-sub">เลือกชื่อตัวอย่างเพื่อแสดงคำทักทายและกรองงานใน My Tasks</p>
+          </div>
+          <button type="button" class="modal-close-btn" id="profileModalClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <div class="profile-picker-grid" id="profilePickerGrid"></div>
+      </div>
+    </div>
+
+    <!-- Create / Edit Task Modal -->
+    <div class="profile-modal-backdrop" id="taskModal" hidden>
+      <div class="profile-modal task-modal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow" id="taskModalEyebrow">NEW TASK</div>
+            <h3 id="taskModalTitle">สร้างงานใหม่</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="taskModalClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <form id="taskForm" class="task-form">
+          <input type="hidden" id="taskIdInput" value="">
+          <label>ชื่องาน *
+            <input type="text" id="taskTitleInput" required maxlength="300" placeholder="เช่น ออกแบบ Banner โปรโมชัน">
+          </label>
+          <div class="form-row-2">
+            <label>โครงการ
+              <select id="taskProjectInput"></select>
+            </label>
+            <label>ผู้รับผิดชอบหลัก (Owner)
+              <select id="taskOwnerInput"></select>
+            </label>
+          </div>
+          <div class="form-row-3">
+            <label>สถานะ
+              <select id="taskStatusInput">
+                <option value="not_started">ยังไม่เริ่ม</option>
+                <option value="in_progress">กำลังทำ</option>
+                <option value="review">รอตรวจ</option>
+                <option value="waiting">รอข้อมูล</option>
+                <option value="completed">เสร็จแล้ว</option>
+              </select>
+            </label>
+            <label>ความสำคัญ
+              <select id="taskPriorityInput">
+                <option value="low">ต่ำ</option>
+                <option value="normal" selected>ปกติ</option>
+                <option value="high">สูง</option>
+                <option value="urgent">ด่วน</option>
+              </select>
+            </label>
+            <label>วันส่งงาน (Due Date)
+              <input type="date" id="taskDueDateInput">
+            </label>
+          </div>
+          <label>ผู้ร่วมงาน (Collaborators)
+            <div class="collab-chips" id="taskCollaboratorsInput"></div>
+          </label>
+          <label>รายละเอียด / หมายเหตุ
+            <textarea id="taskDescInput" rows="3" maxlength="5000" placeholder="รายละเอียดเพิ่มเติม..."></textarea>
+          </label>
+          <p class="task-result" id="taskFormStatus"></p>
+          <div class="task-form-actions">
+            <button type="button" class="delete-button" id="deleteTaskBtn" hidden>ลบงานนี้</button>
+            <div class="task-form-actions-right">
+              <button type="button" class="secondary-button" id="cancelTaskBtn">ยกเลิก</button>
+              <button type="submit" class="primary-button" id="saveTaskBtn">บันทึกงาน</button>
+            </div>
+          </div>
+        </form>
+      </div>
     </div>
   </body>
 </html>

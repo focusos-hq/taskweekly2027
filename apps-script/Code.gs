@@ -1,0 +1,605 @@
+"use strict";
+
+var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
+var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
+var ALLOWED_KINDS_ = ["standalone", "master", "sub"];
+
+function normalizeEmail_(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function parseEmailList_(value) {
+  return String(value || "")
+    .split(/[,;\n]+/)
+    .map(normalizeEmail_)
+    .filter(Boolean);
+}
+
+function safeCellValue_(value) {
+  if (typeof value !== "string") return value;
+  return /^[=+\-@]/.test(value) ? "'" + value : value;
+}
+
+function nowBangkok_() {
+  return Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd HH:mm:ss");
+}
+
+function normalizeDateInput_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return Utilities.formatDate(value, "Asia/Bangkok", "yyyy-MM-dd");
+  }
+  var text = String(value == null ? "" : value).trim();
+  if (!text) return "";
+  var iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    return iso[1] + "-" + ("0" + iso[2]).slice(-2) + "-" + ("0" + iso[3]).slice(-2);
+  }
+  var ymdSlash = text.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if (ymdSlash) {
+    return ymdSlash[1] + "-" + ("0" + ymdSlash[2]).slice(-2) + "-" + ("0" + ymdSlash[3]).slice(-2);
+  }
+  var mdy = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (mdy) {
+    return mdy[3] + "-" + ("0" + mdy[1]).slice(-2) + "-" + ("0" + mdy[2]).slice(-2);
+  }
+  return "";
+}
+
+function parseSettings_(rows) {
+  var list = (rows || []).slice();
+  if (list.length) list.shift();
+  var map = Object.create(null);
+  list.forEach(function (row) {
+    var key = String((row && row[0]) || "").trim();
+    if (!key) return;
+    map[key] = String((row && row[1]) || "").trim();
+  });
+  return map;
+}
+
+function parseMembers_(rows) {
+  var list = (rows || []).slice();
+  var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
+  var col = Object.create(null);
+  headers.forEach(function (h, idx) { if (h) col[h] = idx; });
+
+  if (col.member_id == null || col.display_name == null || col.role == null || col.is_active == null) {
+    throw new Error("Unexpected member columns");
+  }
+
+  function cell(row, key) {
+    var idx = col[key];
+    return idx == null ? "" : String((row && row[idx]) || "").trim();
+  }
+
+  var seen = Object.create(null);
+  var members = [];
+  list.forEach(function (row) {
+    var memberId = cell(row, "member_id");
+    var displayName = cell(row, "display_name");
+    if (!memberId && !displayName) return;
+    if (!memberId || !displayName || seen[memberId]) return;
+    seen[memberId] = true;
+
+    var isActive = cell(row, "is_active").toUpperCase() === "TRUE";
+    if (!isActive) return;
+
+    var role = cell(row, "role").toLowerCase() === "admin" ? "admin" : "member";
+    members.push({
+      member_id: memberId,
+      display_name: displayName,
+      email: normalizeEmail_(cell(row, "email")),
+      role: role,
+      department: cell(row, "department"),
+      job_title: cell(row, "job_title"),
+      initials: cell(row, "initials") || displayName.slice(0, 2).toUpperCase(),
+      profile_color: cell(row, "profile_color") || "#5c88f8",
+      avatar_url: cell(row, "avatar_url"),
+      greeting_name_th: cell(row, "greeting_name_th") || displayName
+    });
+  });
+  return members;
+}
+
+function parseProjects_(rows) {
+  var list = (rows || []).slice();
+  var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
+  if (headers[0] !== "project_id" || headers[2] !== "project_name") {
+    throw new Error("Unexpected project columns");
+  }
+  var seen = Object.create(null);
+  return list
+    .filter(function (row) { return row && (row[0] || row[2]); })
+    .map(function (row) {
+      var key = String(row[0] || "").trim();
+      var name = String(row[2] || "").trim();
+      if (!key || !name || seen[key]) throw new Error("Invalid project row");
+      seen[key] = true;
+      return { project_id: key, project_name: name };
+    });
+}
+
+function parseAssignees_(rows) {
+  var list = (rows || []).slice();
+  var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
+  var col = Object.create(null);
+  headers.forEach(function (h, idx) { if (h) col[h] = idx; });
+
+  function cell(row, key) {
+    var idx = col[key];
+    return idx == null ? "" : String((row && row[idx]) || "").trim();
+  }
+
+  var byTask = Object.create(null);
+  list.forEach(function (row) {
+    var taskId = cell(row, "task_id");
+    var memberId = cell(row, "member_id");
+    if (!taskId || !memberId) return;
+    var role = cell(row, "assignment_role") === "collaborator" ? "collaborator" : "owner";
+    if (!byTask[taskId]) byTask[taskId] = [];
+    var exists = byTask[taskId].some(function (a) { return a.member_id === memberId; });
+    if (!exists) {
+      byTask[taskId].push({ member_id: memberId, assignment_role: role });
+    }
+  });
+  return byTask;
+}
+
+function parseTasks_(rows, assigneesByTask) {
+  var list = (rows || []).slice();
+  var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
+  var col = Object.create(null);
+  headers.forEach(function (h, idx) { if (h) col[h] = idx; });
+
+  function cell(row, key) {
+    var idx = col[key];
+    return idx == null ? "" : String((row && row[idx]) || "").trim();
+  }
+
+  var tasks = [];
+  list.forEach(function (row) {
+    var taskId = cell(row, "task_id");
+    var title = cell(row, "title");
+    if (!taskId || !title) return;
+    if (cell(row, "archived_at")) return;
+
+    var assignees = (assigneesByTask && assigneesByTask[taskId]) || [];
+    var owner = assignees.find(function (a) { return a.assignment_role === "owner"; });
+    var collaborators = assignees
+      .filter(function (a) { return a.assignment_role === "collaborator"; })
+      .map(function (a) { return a.member_id; });
+
+    tasks.push({
+      task_id: taskId,
+      title: title,
+      status: ALLOWED_STATUSES_.indexOf(cell(row, "status")) >= 0 ? cell(row, "status") : "not_started",
+      priority: ALLOWED_PRIORITIES_.indexOf(cell(row, "priority")) >= 0 ? cell(row, "priority") : "normal",
+      project_id: cell(row, "project_id"),
+      task_kind: ALLOWED_KINDS_.indexOf(cell(row, "task_kind")) >= 0 ? cell(row, "task_kind") : "standalone",
+      scheduled_date: normalizeDateInput_(cell(row, "scheduled_date")),
+      start_date: normalizeDateInput_(cell(row, "start_date")),
+      due_date: normalizeDateInput_(cell(row, "due_date")),
+      description: cell(row, "description"),
+      notes: cell(row, "notes"),
+      owner_member_id: owner ? owner.member_id : "",
+      collaborator_member_ids: collaborators,
+      assignees: assignees,
+      created_by: cell(row, "created_by"),
+      updated_by: cell(row, "updated_by"),
+      created_at: cell(row, "created_at"),
+      updated_at: cell(row, "updated_at"),
+      completed_at: cell(row, "completed_at")
+    });
+  });
+  return tasks;
+}
+
+function requireAuthorizedContext_() {
+  var activeEmail = normalizeEmail_(Session.getActiveUser().getEmail());
+  var effectiveEmail = normalizeEmail_(Session.getEffectiveUser().getEmail());
+  if (!activeEmail || !effectiveEmail || activeEmail !== effectiveEmail) {
+    throw new Error("Account required");
+  }
+
+  var id = PropertiesService.getScriptProperties().getProperty("TASK_WEEKLY_SPREADSHEET_ID");
+  if (!id) throw new Error("Missing spreadsheet setting");
+
+  var response = Sheets.Spreadsheets.Values.batchGet(id, {
+    ranges: ["Settings!A:B", "Members!A:M", "Projects!A:C", "Tasks!A:AB", "Task_Assignees!A:E"],
+    valueRenderOption: "FORMATTED_VALUE"
+  });
+  var ranges = (response && response.valueRanges) || [];
+  var settings = parseSettings_(ranges[0] && ranges[0].values);
+  var rawMembers = parseMembers_(ranges[1] && ranges[1].values);
+  var projects = parseProjects_(ranges[2] && ranges[2].values);
+  var assigneesByTask = parseAssignees_(ranges[4] && ranges[4].values);
+  var tasks = parseTasks_(ranges[3] && ranges[3].values, assigneesByTask);
+
+  var ownerEmail = normalizeEmail_(settings.owner_email || PropertiesService.getScriptProperties().getProperty("TASK_WEEKLY_OWNER_EMAIL") || "");
+  var allowedShared = parseEmailList_(settings.allowed_shared_emails);
+  var isOwner = activeEmail === ownerEmail;
+  var isSharedTeam = allowedShared.indexOf(activeEmail) >= 0;
+
+  var matchedMember = null;
+  for (var i = 0; i < rawMembers.length; i += 1) {
+    if (rawMembers[i].email && rawMembers[i].email === activeEmail) {
+      matchedMember = rawMembers[i];
+      break;
+    }
+  }
+
+  // Server-side authorization strictly by Google account (never by UI profile choice)
+  if (!isOwner && !isSharedTeam && !matchedMember) {
+    throw new Error("Unauthorized account");
+  }
+
+  var authMode = isOwner ? "owner" : (isSharedTeam ? "shared" : "member");
+  var viewerRole = isOwner ? "admin" : (matchedMember ? matchedMember.role : "member");
+  var canSwitchProfile = isOwner || isSharedTeam || viewerRole === "admin";
+  var defaultMemberId = matchedMember
+    ? matchedMember.member_id
+    : (isOwner && rawMembers.length ? rawMembers[0].member_id : "");
+
+  var publicMembers = rawMembers.map(function (m) {
+    return {
+      member_id: m.member_id,
+      display_name: m.display_name,
+      greeting_name_th: m.greeting_name_th,
+      role: m.role,
+      department: m.department,
+      job_title: m.job_title,
+      initials: m.initials,
+      profile_color: m.profile_color,
+      avatar_url: m.avatar_url
+    };
+  });
+
+  return {
+    spreadsheetId: id,
+    viewer: {
+      email: activeEmail,
+      authMode: authMode,
+      role: viewerRole,
+      defaultMemberId: defaultMemberId,
+      canSwitchProfile: canSwitchProfile
+    },
+    members: publicMembers,
+    projects: projects,
+    tasks: tasks
+  };
+}
+
+function readBootstrap_() {
+  var ctx = requireAuthorizedContext_();
+  return {
+    viewer: ctx.viewer,
+    members: ctx.members,
+    projects: ctx.projects,
+    tasks: ctx.tasks
+  };
+}
+
+function resolveActorId_(ctx, requestedActorId) {
+  var wanted = String(requestedActorId || "").trim();
+  if (wanted && ctx.members.some(function (m) { return m.member_id === wanted; })) {
+    return wanted;
+  }
+  return ctx.viewer.defaultMemberId || ctx.viewer.email;
+}
+
+function getHeaderMap_(sheet) {
+  var lastCol = sheet.getLastColumn();
+  var headers = lastCol > 0
+    ? sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(function (h) { return String(h || "").trim(); })
+    : [];
+  var map = Object.create(null);
+  headers.forEach(function (h, i) { if (h) map[h] = i + 1; });
+  return { headers: headers, map: map };
+}
+
+function buildDeduplicatedAssignees_(ctx, ownerMemberId, collaboratorMemberIds) {
+  var validIds = Object.create(null);
+  ctx.members.forEach(function (m) { validIds[m.member_id] = true; });
+
+  var result = [];
+  var seen = Object.create(null);
+  var owner = String(ownerMemberId || "").trim();
+  if (owner && validIds[owner]) {
+    seen[owner] = true;
+    result.push({ member_id: owner, assignment_role: "owner" });
+  }
+  if (Array.isArray(collaboratorMemberIds)) {
+    collaboratorMemberIds.forEach(function (cid) {
+      var id = String(cid || "").trim();
+      if (id && validIds[id] && !seen[id]) {
+        seen[id] = true;
+        result.push({ member_id: id, assignment_role: "collaborator" });
+      }
+    });
+  }
+  return result;
+}
+
+function syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, timestamp) {
+  var sheet = ss.getSheetByName("Task_Assignees");
+  if (!sheet) throw new Error("Task_Assignees tab missing");
+  var info = getHeaderMap_(sheet);
+  var taskCol = info.map.task_id;
+  if (!taskCol) throw new Error("Task_Assignees missing task_id column");
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    var existingIds = sheet.getRange(2, taskCol, lastRow - 1, 1).getDisplayValues();
+    var rowsToDelete = [];
+    for (var i = 0; i < existingIds.length; i += 1) {
+      if (String(existingIds[i][0] || "").trim() === taskId) {
+        rowsToDelete.push(i + 2);
+      }
+    }
+    for (var d = rowsToDelete.length - 1; d >= 0; d -= 1) {
+      sheet.deleteRow(rowsToDelete[d]);
+    }
+  }
+
+  assignees.forEach(function (a) {
+    var row = new Array(info.headers.length).fill("");
+    if (info.map.task_id) row[info.map.task_id - 1] = safeCellValue_(taskId);
+    if (info.map.member_id) row[info.map.member_id - 1] = safeCellValue_(a.member_id);
+    if (info.map.assignment_role) row[info.map.assignment_role - 1] = safeCellValue_(a.assignment_role);
+    if (info.map.assigned_by) row[info.map.assigned_by - 1] = safeCellValue_(actorId);
+    if (info.map.assigned_at) row[info.map.assigned_at - 1] = timestamp;
+    sheet.appendRow(row);
+  });
+}
+
+function generateTaskId_() {
+  var datePart = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyyMMdd");
+  var randPart = Utilities.getUuid().replace(/-/g, "").slice(0, 6).toUpperCase();
+  return "TSK-" + datePart + "-" + randPart;
+}
+
+function withWriteLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function apiCreateTask(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var title = String(input.title || "").trim();
+  if (!title) throw new Error("กรุณาระบุชื่องาน");
+  if (title.length > 300) throw new Error("ชื่องานยาวเกินไป");
+
+  var projectId = String(input.project_id || "").trim();
+  if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
+    throw new Error("ไม่พบโครงการที่เลือก");
+  }
+
+  var status = String(input.status || "not_started").trim();
+  if (ALLOWED_STATUSES_.indexOf(status) < 0) status = "not_started";
+  var priority = String(input.priority || "normal").trim();
+  if (ALLOWED_PRIORITIES_.indexOf(priority) < 0) priority = "normal";
+  var taskKind = String(input.task_kind || "standalone").trim();
+  if (ALLOWED_KINDS_.indexOf(taskKind) < 0) taskKind = "standalone";
+
+  var dueDate = normalizeDateInput_(input.due_date);
+  var scheduledDate = normalizeDateInput_(input.scheduled_date) || dueDate;
+  var startDate = normalizeDateInput_(input.start_date);
+  var description = String(input.description || "").trim().slice(0, 5000);
+  var notes = String(input.notes || "").trim().slice(0, 5000);
+  var actorId = resolveActorId_(ctx, input.actor_member_id);
+  var assignees = buildDeduplicatedAssignees_(ctx, input.owner_member_id, input.collaborator_member_ids);
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Tasks");
+    if (!sheet) throw new Error("Tasks tab missing");
+    var info = getHeaderMap_(sheet);
+    var taskId = generateTaskId_();
+    var now = nowBangkok_();
+
+    var row = new Array(info.headers.length).fill("");
+    function setCol(name, val) {
+      if (info.map[name]) row[info.map[name] - 1] = safeCellValue_(val);
+    }
+    setCol("task_id", taskId);
+    setCol("title", title);
+    setCol("status", status);
+    setCol("priority", priority);
+    setCol("project_id", projectId);
+    setCol("task_kind", taskKind);
+    setCol("scheduled_date", scheduledDate);
+    setCol("start_date", startDate);
+    setCol("due_date", dueDate);
+    setCol("description", description);
+    setCol("notes", notes);
+    setCol("created_by", actorId);
+    setCol("updated_by", actorId);
+    setCol("created_at", now);
+    setCol("updated_at", now);
+    setCol("completed_at", status === "completed" ? now : "");
+
+    sheet.appendRow(row);
+    syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, now);
+
+    return {
+      ok: true,
+      task_id: taskId,
+      tasks: readBootstrap_().tasks
+    };
+  });
+}
+
+function apiUpdateTask(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var taskId = String(input.task_id || "").trim();
+  if (!taskId) throw new Error("ไม่พบรหัสงาน");
+
+  var actorId = resolveActorId_(ctx, input.actor_member_id);
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Tasks");
+    if (!sheet) throw new Error("Tasks tab missing");
+    var info = getHeaderMap_(sheet);
+    var idCol = info.map.task_id;
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("ไม่พบงานที่ต้องการแก้ไข");
+
+    var ids = sheet.getRange(2, idCol, lastRow - 1, 1).getDisplayValues();
+    var rowNum = -1;
+    for (var i = 0; i < ids.length; i += 1) {
+      if (String(ids[i][0] || "").trim() === taskId) {
+        rowNum = i + 2;
+        break;
+      }
+    }
+    if (rowNum < 2) throw new Error("ไม่พบงานรหัส " + taskId);
+
+    var now = nowBangkok_();
+    function writeField(colName, val) {
+      if (info.map[colName]) {
+        sheet.getRange(rowNum, info.map[colName]).setValue(safeCellValue_(val));
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(input, "title")) {
+      var title = String(input.title || "").trim();
+      if (!title) throw new Error("กรุณาระบุชื่องาน");
+      writeField("title", title.slice(0, 300));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "project_id")) {
+      var projectId = String(input.project_id || "").trim();
+      if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
+        throw new Error("ไม่พบโครงการที่เลือก");
+      }
+      writeField("project_id", projectId);
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "status")) {
+      var status = String(input.status || "").trim();
+      if (ALLOWED_STATUSES_.indexOf(status) < 0) throw new Error("สถานะไม่ถูกต้อง");
+      writeField("status", status);
+      writeField("completed_at", status === "completed" ? now : "");
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "priority")) {
+      var priority = String(input.priority || "").trim();
+      if (ALLOWED_PRIORITIES_.indexOf(priority) < 0) throw new Error("ความสำคัญไม่ถูกต้อง");
+      writeField("priority", priority);
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "due_date")) {
+      var dueDate = normalizeDateInput_(input.due_date);
+      writeField("due_date", dueDate);
+      if (!Object.prototype.hasOwnProperty.call(input, "scheduled_date")) {
+        writeField("scheduled_date", dueDate);
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "scheduled_date")) {
+      writeField("scheduled_date", normalizeDateInput_(input.scheduled_date));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "start_date")) {
+      writeField("start_date", normalizeDateInput_(input.start_date));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "description")) {
+      writeField("description", String(input.description || "").trim().slice(0, 5000));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "notes")) {
+      writeField("notes", String(input.notes || "").trim().slice(0, 5000));
+    }
+
+    writeField("updated_by", actorId);
+    writeField("updated_at", now);
+
+    if (
+      Object.prototype.hasOwnProperty.call(input, "owner_member_id") ||
+      Object.prototype.hasOwnProperty.call(input, "collaborator_member_ids")
+    ) {
+      var existingTask = ctx.tasks.find(function (t) { return t.task_id === taskId; }) || {};
+      var nextOwner = Object.prototype.hasOwnProperty.call(input, "owner_member_id")
+        ? input.owner_member_id
+        : existingTask.owner_member_id;
+      var nextCollabs = Object.prototype.hasOwnProperty.call(input, "collaborator_member_ids")
+        ? input.collaborator_member_ids
+        : existingTask.collaborator_member_ids;
+      var assignees = buildDeduplicatedAssignees_(ctx, nextOwner, nextCollabs);
+      syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, now);
+    }
+
+    return {
+      ok: true,
+      task_id: taskId,
+      tasks: readBootstrap_().tasks
+    };
+  });
+}
+
+function apiDeleteTask(taskId) {
+  var ctx = requireAuthorizedContext_();
+  var cleanId = String(taskId || "").trim();
+  if (!cleanId) throw new Error("ไม่พบรหัสงาน");
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Tasks");
+    if (!sheet) throw new Error("Tasks tab missing");
+    var info = getHeaderMap_(sheet);
+    var idCol = info.map.task_id;
+    var lastRow = sheet.getLastRow();
+    if (lastRow >= 2) {
+      var ids = sheet.getRange(2, idCol, lastRow - 1, 1).getDisplayValues();
+      for (var i = ids.length - 1; i >= 0; i -= 1) {
+        if (String(ids[i][0] || "").trim() === cleanId) {
+          sheet.deleteRow(i + 2);
+        }
+      }
+    }
+    syncTaskAssigneesSheet_(ss, cleanId, [], ctx.viewer.email, nowBangkok_());
+    return {
+      ok: true,
+      task_id: cleanId,
+      tasks: readBootstrap_().tasks
+    };
+  });
+}
+
+function doGet() {
+  var bootstrap;
+  try {
+    bootstrap = readBootstrap_();
+  } catch (error) {
+    console.warn("Access denied: " + (error && error.message ? error.message : error));
+    return HtmlService.createHtmlOutputFromFile("AccessDenied")
+      .setTitle("FocusOS · Access required");
+  }
+  var template = HtmlService.createTemplateFromFile("Index");
+  template.projects = bootstrap.projects;
+  template.members = bootstrap.members;
+  template.viewer = bootstrap.viewer;
+  template.bootstrap = bootstrap;
+  template.assetBase = "https://chanapwork-sys.github.io/taskweekly2027/";
+  return template.evaluate()
+    .setTitle("FocusOS · Task Weekly")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+function include(filename) {
+  return HtmlService.createTemplateFromFile(filename).getRawContent();
+}
+
+function apiGetProjects() { return readBootstrap_().projects; }
+function apiGetBootstrap() { return readBootstrap_(); }
+
+function verifyRender() {
+  var html = doGet().getContent();
+  var m = html.match(/<script>([\s\S]*?)<\/script>/);
+  if (!m) throw new Error("No <script> block found in rendered HTML");
+  new Function(m[1]);
+  var b = readBootstrap_();
+  Logger.log("VERIFY_OK | html=" + html.length + " | script=" + m[1].length + " | members=" + b.members.length + " | projects=" + b.projects.length + " | tasks=" + b.tasks.length);
+  return "VERIFY_OK";
+}

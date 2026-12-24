@@ -234,10 +234,22 @@
     }
   ];
 
+  const initialHolidays = [
+    { holiday_id: "DEMO-H1", holiday_name: "วันขึ้นปีใหม่", start_date: "2027-01-01", end_date: "2027-01-01", status: "active", notes: "วันหยุดตัวอย่าง" },
+    { holiday_id: "DEMO-H2", holiday_name: "วันสงกรานต์", start_date: "2027-04-13", end_date: "2027-04-15", status: "active", notes: "วันหยุดตัวอย่าง 3 วัน" },
+    { holiday_id: "DEMO-H3", holiday_name: "วันแรงงานแห่งชาติ", start_date: "2027-05-01", end_date: "2027-05-01", status: "active", notes: "วันหยุดตัวอย่าง" }
+  ];
+
+  const initialLeaves = [
+    { leave_id: "DEMO-LV1", member_id: "SAMPLE-02", leave_type: "ลาพักร้อน", start_date: thisWeek[3].iso, end_date: thisWeek[4].iso, status: "approved", notes: "ตัวอย่างวันลา (แสดงสีแดงใน Weekly)" }
+  ];
+
   const bkkTodayParts = getBangkokTodayIso().split("-").map(Number);
 
   const state = {
     tasks: initialTasks.slice(),
+    holidays: initialHolidays.slice(),
+    leaves: initialLeaves.slice(),
     view: "weekly",
     weeklyTab: "overview",
     selectedProjectId: "",
@@ -449,11 +461,13 @@
 
     const memFilter = document.getElementById("memberFilter");
     const taskOwner = document.getElementById("taskOwnerInput");
+    const leaveMember = document.getElementById("leaveMemberInput");
     taskOwner.textContent = "";
     const blankOwner = document.createElement("option");
     blankOwner.value = "";
     blankOwner.textContent = "— ยังไม่มอบหมาย —";
     taskOwner.appendChild(blankOwner);
+    if (leaveMember) leaveMember.textContent = "";
 
     members.forEach((m) => {
       const o1 = document.createElement("option");
@@ -461,6 +475,7 @@
       o1.textContent = m.display_name;
       memFilter.appendChild(o1);
       taskOwner.appendChild(o1.cloneNode(true));
+      if (leaveMember) leaveMember.appendChild(o1.cloneNode(true));
     });
   }
 
@@ -496,6 +511,17 @@
     document.getElementById("metricUrgent").textContent = String(urgent);
   }
 
+  function getHolidaysOnDate(iso) { return state.holidays.filter((h) => h.start_date <= iso && h.end_date >= iso); }
+  function getLeavesOnDate(iso) { return state.leaves.filter((lv) => lv.start_date <= iso && lv.end_date >= iso); }
+  function getLeavesForMemberOnDate(memberId, iso) { return state.leaves.filter((lv) => lv.member_id === memberId && lv.start_date <= iso && lv.end_date >= iso); }
+  function formatThaiDateShort(iso) {
+    if (!iso) return "";
+    const p = iso.split("-").map(Number);
+    const m = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    return `${p[2]} ${m[p[1] - 1] || ""} ${p[0] + 543}`;
+  }
+  function formatThaiDateRange(s, e) { return (!e || s === e) ? formatThaiDateShort(s) : `${formatThaiDateShort(s)} – ${formatThaiDateShort(e)}`; }
+
   function renderWeeklyMatrix(list) {
     const wrap = document.getElementById("weeklyMatrixView");
     wrap.textContent = "";
@@ -521,8 +547,10 @@
 
     days.forEach((day) => {
       const th = document.createElement("th");
-      th.className = "wm-day-th" + (day.isToday ? " is-today" : "");
-      th.innerHTML = `<span class="wm-day-name">${day.label}</span><span class="wm-day-date">${day.shortDate}</span>`;
+      const dh = getHolidaysOnDate(day.iso);
+      th.className = "wm-day-th" + (day.isToday ? " is-today" : "") + (dh.length ? " is-holiday" : "");
+      const hTag = dh.length ? `<span class="wm-holiday-tag">วันหยุด · ${dh.map((x) => x.holiday_name).join(", ")}</span>` : "";
+      th.innerHTML = `<span class="wm-day-name">${day.label}</span><span class="wm-day-date">${day.shortDate}</span>${hTag}`;
       hrow.appendChild(th);
     });
     thead.appendChild(hrow);
@@ -548,7 +576,10 @@
 
       days.forEach((day) => {
         const td = document.createElement("td");
-        td.className = "wm-day-cell" + (day.isToday ? " is-today" : "");
+        const dh = getHolidaysOnDate(day.iso);
+        const ml = getLeavesForMemberOnDate(member.member_id, day.iso);
+        td.className = "wm-day-cell" + (day.isToday ? " is-today" : "") + (dh.length ? " is-holiday" : "") + (ml.length ? " is-leave" : "");
+        ml.forEach((lv) => { const p = document.createElement("div"); p.className = "wm-leave-pill"; p.textContent = lv.leave_type; td.appendChild(p); });
 
         const cellTasks = list.filter((t) => {
           const taskDate = t.scheduled_date || t.due_date;
@@ -1407,6 +1438,37 @@ function renderCurrentView() {
     taskModal.hidden = true;
     showToast(`ลบงาน ${taskId} แล้ว (โหมดตัวอย่าง)`);
     renderCurrentView();
+  });
+
+  const leaveModal = document.getElementById("leaveModal");
+  const leaveForm = document.getElementById("leaveForm");
+  const leaveFormStatus = document.getElementById("leaveFormStatus");
+  function openLeaveModal() {
+    leaveFormStatus.textContent = "";
+    const today = getBangkokTodayIso();
+    document.getElementById("leaveMemberInput").value = state.activeMember ? state.activeMember.member_id : members[0].member_id;
+    document.getElementById("leaveTypeInput").value = "ลาพักร้อน";
+    document.getElementById("leaveStartDateInput").value = today;
+    document.getElementById("leaveEndDateInput").value = today;
+    document.getElementById("leaveNotesInput").value = "";
+    leaveModal.hidden = false;
+  }
+  function closeLeaveModal() { leaveModal.hidden = true; }
+  document.getElementById("openLeaveModalBtn").addEventListener("click", openLeaveModal);
+  document.getElementById("leaveModalClose").addEventListener("click", closeLeaveModal);
+  document.getElementById("cancelLeaveModalBtn").addEventListener("click", closeLeaveModal);
+  leaveModal.addEventListener("click", (e) => { if (e.target === leaveModal) closeLeaveModal(); });
+  leaveForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const memberId = document.getElementById("leaveMemberInput").value;
+    const startDate = document.getElementById("leaveStartDateInput").value;
+    const endDate = document.getElementById("leaveEndDateInput").value || startDate;
+    if (endDate < startDate) { leaveFormStatus.textContent = "วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น"; return; }
+    if (state.leaves.some((lv) => lv.member_id === memberId && lv.start_date <= endDate && lv.end_date >= startDate)) {
+      leaveFormStatus.textContent = "มีวันลาซ้ำในช่วงวันที่เลือกแล้ว"; return;
+    }
+    state.leaves.push({ leave_id: `DEMO-LV${demoLeaveCounter++}`, member_id: memberId, leave_type: document.getElementById("leaveTypeInput").value, start_date: startDate, end_date: endDate, status: "approved", notes: document.getElementById("leaveNotesInput").value.trim() });
+    leaveModal.hidden = true; showToast("บันทึกวันลาแล้ว ✓ (โหมดตัวอย่าง)"); renderCurrentView();
   });
 
   // Event bindings

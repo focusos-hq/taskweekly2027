@@ -3,6 +3,7 @@
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub"];
+var ALLOWED_LEAVE_TYPES_ = ["ลาพักร้อน", "ลากิจ", "ลาป่วย", "Work from Home", "ลาครึ่งวัน", "อื่น ๆ"];
 
 function normalizeEmail_(value) {
   return String(value || "").trim().toLowerCase();
@@ -194,6 +195,77 @@ function parseTasks_(rows, assigneesByTask) {
   return tasks;
 }
 
+function parseHolidays_(rows) {
+  var list = (rows || []).slice();
+  var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
+  var col = Object.create(null);
+  headers.forEach(function (h, idx) { if (h) col[h] = idx; });
+
+  function cell(row, key) {
+    var idx = col[key];
+    return idx == null ? "" : String((row && row[idx]) || "").trim();
+  }
+
+  var holidays = [];
+  list.forEach(function (row) {
+    var id = cell(row, "holiday_id");
+    var name = cell(row, "holiday_name");
+    var startDate = normalizeDateInput_(cell(row, "start_date"));
+    if (!id || !name || !startDate) return;
+    var status = cell(row, "status").toLowerCase() || "active";
+    if (status !== "active") return;
+    var endDate = normalizeDateInput_(cell(row, "end_date")) || startDate;
+    holidays.push({
+      holiday_id: id,
+      holiday_name: name,
+      start_date: startDate,
+      end_date: endDate < startDate ? startDate : endDate,
+      status: status,
+      notes: cell(row, "notes"),
+      updated_at: cell(row, "updated_at")
+    });
+  });
+  holidays.sort(function (a, b) { return a.start_date.localeCompare(b.start_date); });
+  return holidays;
+}
+
+function parseLeaves_(rows) {
+  var list = (rows || []).slice();
+  var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
+  var col = Object.create(null);
+  headers.forEach(function (h, idx) { if (h) col[h] = idx; });
+
+  function cell(row, key) {
+    var idx = col[key];
+    return idx == null ? "" : String((row && row[idx]) || "").trim();
+  }
+
+  var leaves = [];
+  list.forEach(function (row) {
+    var id = cell(row, "leave_id");
+    var memberId = cell(row, "member_id");
+    var startDate = normalizeDateInput_(cell(row, "start_date"));
+    if (!id || !memberId || !startDate) return;
+    var status = cell(row, "status").toLowerCase() || "approved";
+    if (status === "cancelled" || status === "rejected") return;
+    var endDate = normalizeDateInput_(cell(row, "end_date")) || startDate;
+    leaves.push({
+      leave_id: id,
+      member_id: memberId,
+      leave_type: cell(row, "leave_type") || "ลากิจ",
+      start_date: startDate,
+      end_date: endDate < startDate ? startDate : endDate,
+      start_time: cell(row, "start_time"),
+      end_time: cell(row, "end_time"),
+      status: status,
+      notes: cell(row, "notes"),
+      updated_at: cell(row, "updated_at")
+    });
+  });
+  leaves.sort(function (a, b) { return a.start_date.localeCompare(b.start_date); });
+  return leaves;
+}
+
 function requireAuthorizedContext_() {
   var activeEmail = normalizeEmail_(Session.getActiveUser().getEmail());
   var effectiveEmail = normalizeEmail_(Session.getEffectiveUser().getEmail());
@@ -205,7 +277,7 @@ function requireAuthorizedContext_() {
   if (!id) throw new Error("Missing spreadsheet setting");
 
   var response = Sheets.Spreadsheets.Values.batchGet(id, {
-    ranges: ["Settings!A:B", "Members!A:M", "Projects!A:C", "Tasks!A:AB", "Task_Assignees!A:E"],
+    ranges: ["Settings!A:B", "Members!A:M", "Projects!A:C", "Tasks!A:AB", "Task_Assignees!A:E", "Holidays!A:G", "Leaves!A:J"],
     valueRenderOption: "FORMATTED_VALUE"
   });
   var ranges = (response && response.valueRanges) || [];
@@ -214,6 +286,8 @@ function requireAuthorizedContext_() {
   var projects = parseProjects_(ranges[2] && ranges[2].values);
   var assigneesByTask = parseAssignees_(ranges[4] && ranges[4].values);
   var tasks = parseTasks_(ranges[3] && ranges[3].values, assigneesByTask);
+  var holidays = parseHolidays_(ranges[5] && ranges[5].values);
+  var leaves = parseLeaves_(ranges[6] && ranges[6].values);
 
   var ownerEmail = normalizeEmail_(settings.owner_email || PropertiesService.getScriptProperties().getProperty("TASK_WEEKLY_OWNER_EMAIL") || "");
   var allowedShared = parseEmailList_(settings.allowed_shared_emails);
@@ -265,7 +339,9 @@ function requireAuthorizedContext_() {
     },
     members: publicMembers,
     projects: projects,
-    tasks: tasks
+    tasks: tasks,
+    holidays: holidays,
+    leaves: leaves
   };
 }
 
@@ -275,7 +351,9 @@ function readBootstrap_() {
     viewer: ctx.viewer,
     members: ctx.members,
     projects: ctx.projects,
-    tasks: ctx.tasks
+    tasks: ctx.tasks,
+    holidays: ctx.holidays,
+    leaves: ctx.leaves
   };
 }
 
@@ -563,6 +641,116 @@ function apiDeleteTask(taskId) {
       ok: true,
       task_id: cleanId,
       tasks: readBootstrap_().tasks
+    };
+  });
+}
+
+function generateLeaveId_() {
+  var datePart = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyyMMdd");
+  var randPart = Utilities.getUuid().replace(/-/g, "").slice(0, 6).toUpperCase();
+  return "LV-" + datePart + "-" + randPart;
+}
+
+function apiCreateLeave(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var memberId = String(input.member_id || "").trim();
+  if (!memberId || !ctx.members.some(function (m) { return m.member_id === memberId; })) {
+    throw new Error("กรุณาเลือกสมาชิกที่ต้องการลงวันลา");
+  }
+  var leaveType = String(input.leave_type || "ลากิจ").trim();
+  if (ALLOWED_LEAVE_TYPES_.indexOf(leaveType) < 0) leaveType = "ลากิจ";
+
+  var startDate = normalizeDateInput_(input.start_date);
+  var endDate = normalizeDateInput_(input.end_date) || startDate;
+  if (!startDate) throw new Error("กรุณาระบุวันที่เริ่มลา");
+  if (endDate < startDate) throw new Error("วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มลา");
+
+  var startTime = String(input.start_time || "").trim().slice(0, 20);
+  var endTime = String(input.end_time || "").trim().slice(0, 20);
+  var notes = String(input.notes || "").trim().slice(0, 1000);
+
+  return withWriteLock_(function () {
+    var fresh = readBootstrap_();
+    var overlap = fresh.leaves.some(function (lv) {
+      return lv.member_id === memberId && lv.start_date <= endDate && lv.end_date >= startDate;
+    });
+    if (overlap) {
+      throw new Error("มีวันลาซ้ำในช่วงวันที่เลือกแล้ว");
+    }
+
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Leaves");
+    if (!sheet) throw new Error("Leaves tab missing");
+    var info = getHeaderMap_(sheet);
+    var leaveId = generateLeaveId_();
+    var now = nowBangkok_();
+
+    var row = new Array(info.headers.length).fill("");
+    function setCol(name, val) {
+      if (info.map[name]) row[info.map[name] - 1] = safeCellValue_(val);
+    }
+    setCol("leave_id", leaveId);
+    setCol("member_id", memberId);
+    setCol("leave_type", leaveType);
+    setCol("start_date", startDate);
+    setCol("end_date", endDate);
+    setCol("start_time", startTime);
+    setCol("end_time", endTime);
+    setCol("status", "approved");
+    setCol("notes", notes);
+    setCol("updated_at", now);
+
+    sheet.appendRow(row);
+    return {
+      ok: true,
+      leave_id: leaveId,
+      leaves: readBootstrap_().leaves
+    };
+  });
+}
+
+function apiCancelLeave(leaveId, actorMemberId) {
+  var ctx = requireAuthorizedContext_();
+  var cleanId = String(leaveId || "").trim();
+  if (!cleanId) throw new Error("ไม่พบรหัสวันลา");
+  var actorId = resolveActorId_(ctx, actorMemberId);
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Leaves");
+    if (!sheet) throw new Error("Leaves tab missing");
+    var info = getHeaderMap_(sheet);
+    var idCol = info.map.leave_id;
+    var memberCol = info.map.member_id;
+    var statusCol = info.map.status;
+    var updatedCol = info.map.updated_at;
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("ไม่พบรายการวันลา");
+
+    var ids = sheet.getRange(2, idCol, lastRow - 1, 1).getDisplayValues();
+    var rowNum = -1;
+    for (var i = 0; i < ids.length; i += 1) {
+      if (String(ids[i][0] || "").trim() === cleanId) {
+        rowNum = i + 2;
+        break;
+      }
+    }
+    if (rowNum < 2) throw new Error("ไม่พบรายการวันลารหัส " + cleanId);
+
+    var ownerMemberId = memberCol ? String(sheet.getRange(rowNum, memberCol).getDisplayValue() || "").trim() : "";
+    var canCancel = ctx.viewer.authMode === "owner" || ctx.viewer.role === "admin" || ownerMemberId === actorId;
+    if (!canCancel) {
+      throw new Error("คุณสามารถยกเลิกได้เฉพาะวันลาของตัวเอง");
+    }
+
+    if (statusCol) sheet.getRange(rowNum, statusCol).setValue("cancelled");
+    if (updatedCol) sheet.getRange(rowNum, updatedCol).setValue(nowBangkok_());
+
+    return {
+      ok: true,
+      leave_id: cleanId,
+      leaves: readBootstrap_().leaves
     };
   });
 }

@@ -7,9 +7,9 @@
     <meta name="description" content="FocusOS Task Weekly 2027 — v16 interactive preview with sample data">
     <title>FocusOS · Task Weekly</title>
     <link rel="icon" type="image/png" href="assets/focusos-mark.png">
-    <link rel="stylesheet" href="styles.css?v=v22">
-    <link rel="stylesheet" href="v16-styles.css?v=v22">
-    <script src="app.js?v=v22" defer></script>
+    <link rel="stylesheet" href="styles.css?v=v23">
+    <link rel="stylesheet" href="v16-styles.css?v=v23">
+    <script src="app.js?v=v23" defer></script>
   </head>
   <body>
     <div class="app-frame" id="appFrame">
@@ -79,7 +79,7 @@
               </div>
             </div>
             <div class="topbar-actions">
-              <span class="connection-badge"><span aria-hidden="true"></span>Sample v22 · ข้อมูลตัวอย่าง</span>
+              <span class="connection-badge"><span aria-hidden="true"></span>Sample v23 · ข้อมูลตัวอย่าง</span>
             </div>
           </div>
           <section class="greeting-card" id="greetingCard" aria-label="คำทักทาย">
@@ -193,7 +193,31 @@
                 <div class="calendar-grid" id="calendarGrid"></div>
               </div>
 
-              <!-- Placeholder views (Timeline / Time-off) -->
+              <!-- Time Off & Holidays -->
+              <div id="timeOffView" hidden>
+                <div class="timeoff-section">
+                  <div class="timeoff-head">
+                    <div>
+                      <h4>วันลาของทีมตัวอย่าง (<span id="leaveCountLabel">0</span> รายการ)</h4>
+                      <small>ทดลองลงวันลาหรือยกเลิกได้ในโหมดตัวอย่าง (แสดงสีแดงใน Task Weekly + ปฏิทิน)</small>
+                    </div>
+                    <button type="button" class="primary-button" id="openLeaveModalBtn">+ ลงวันลา</button>
+                  </div>
+                  <div id="leaveListWrap"></div>
+                </div>
+
+                <div class="timeoff-section">
+                  <div class="timeoff-head">
+                    <div>
+                      <h4>วันหยุดบริษัทตัวอย่าง ประจำปี 2570 (<span id="holidayCountLabel">0</span> วัน)</h4>
+                      <small>ข้อมูลจำลองสำหรับหน้า Preview บน GitHub Pages</small>
+                    </div>
+                  </div>
+                  <div id="holidayListWrap"></div>
+                </div>
+              </div>
+
+              <!-- Placeholder views (Timeline) -->
               <section id="opsView" hidden></section>
               <div id="placeholderView" class="empty-state" hidden>
                 <h4 id="placeholderTitle">กำลังพัฒนา</h4>
@@ -223,7 +247,7 @@
           </section>
           <footer class="page-footer">
             <span>FocusOS Task Weekly</span>
-            <span>v22 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
+            <span>v23 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
           </footer>
         </div>
       </main>
@@ -293,6 +317,53 @@
             <div class="task-form-actions-right">
               <button type="button" class="secondary-button" id="cancelTaskBtn">ยกเลิก</button>
               <button type="submit" class="primary-button" id="saveTaskBtn">บันทึกงาน</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+    <!-- Create Leave Modal -->
+    <div class="profile-modal-backdrop" id="leaveModal" hidden>
+      <div class="profile-modal task-modal" role="dialog" aria-modal="true" aria-labelledby="leaveModalTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow">TIME OFF</div>
+            <h3 id="leaveModalTitle">ลงวันลา</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="leaveModalClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <form id="leaveForm" class="task-form">
+          <div class="form-row-2">
+            <label>สมาชิก *
+              <select id="leaveMemberInput" required></select>
+            </label>
+            <label>ประเภทการลา *
+              <select id="leaveTypeInput" required>
+                <option value="ลาพักร้อน">ลาพักร้อน</option>
+                <option value="ลากิจ">ลากิจ</option>
+                <option value="ลาป่วย">ลาป่วย</option>
+                <option value="Work from Home">Work from Home</option>
+                <option value="ลาครึ่งวัน">ลาครึ่งวัน</option>
+                <option value="อื่น ๆ">อื่น ๆ</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label>วันที่เริ่มต้น *
+              <input type="date" id="leaveStartDateInput" required>
+            </label>
+            <label>วันที่สิ้นสุด *
+              <input type="date" id="leaveEndDateInput" required>
+            </label>
+          </div>
+          <label>หมายเหตุ
+            <textarea id="leaveNotesInput" rows="2" maxlength="1000" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)..."></textarea>
+          </label>
+          <p class="task-result" id="leaveFormStatus"></p>
+          <div class="task-form-actions">
+            <div class="task-form-actions-right">
+              <button type="button" class="secondary-button" id="cancelLeaveModalBtn">ยกเลิก</button>
+              <button type="submit" class="primary-button" id="saveLeaveBtn">บันทึกวันลา</button>
             </div>
           </div>
         </form>

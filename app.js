@@ -1318,6 +1318,7 @@ function renderCurrentView() {
 
     document.getElementById("pageTitle").textContent = page.title;
     document.getElementById("sectionTitle").textContent = page.title;
+  document.getElementById("projectDashboardBtn").hidden = view !== "projects" || !projectById.has(state.selectedProjectId);
     document.getElementById("sectionEyebrow").textContent = page.eyebrow;
     document.getElementById("panelTitle").textContent = view === "weekly" && state.weeklyTab === "kanban" ? "Weekly Kanban" : page.title;
     document.getElementById("panelEyebrow").textContent = view === "weekly" && state.weeklyTab === "kanban" ? "WEEKLY KANBAN" : page.title.toUpperCase();
@@ -1586,7 +1587,12 @@ function openProjectModal(proj = null) {
     });
   });
 
-  document.getElementById("projectBackBtn").addEventListener("click", () => {
+  document.getElementById("projectDashboardBtn").addEventListener("click", () => {
+  document.getElementById("projectBackBtn").click();
+  document.getElementById("newProjectBtn").focus({preventScroll:true});
+  document.getElementById("sectionTitle").scrollIntoView({block:"start"});
+});
+document.getElementById("projectBackBtn").addEventListener("click", () => {
     state.selectedProjectId = "";
     renderCurrentView();
   });

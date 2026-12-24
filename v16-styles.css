@@ -430,6 +430,40 @@
   }
   .gantt-milestone-btn:hover { transform: scale(1.25); }
 
+  /* Settings 6-Menu Tabs & Wallpaper Picker */
+  .settings-tabs {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+    padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;
+  }
+  .settings-tab {
+    padding: 7px 12px; border: 1px solid #e2e8f0; border-radius: 999px;
+    background: #f8fafc; color: #475569; font: inherit; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; transition: all .12s;
+  }
+  .settings-tab:hover { border-color: #93c5fd; color: #14365d; }
+  .settings-tab.active { background: #4f7df3; border-color: #4f7df3; color: #fff; }
+  .settings-card {
+    padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px;
+    background: rgba(255,255,255,.94); margin-bottom: 14px;
+  }
+  .settings-card h4 { margin: 0 0 4px; font-size: 14px; color: #14365d; }
+  .settings-sub { display: block; color: #64748b; font-size: 11.5px; line-height: 1.5; margin-top: 4px; }
+  .settings-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .wallpaper-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 12px;
+  }
+  .wallpaper-option {
+    border: 2px solid #e2e8f0; border-radius: 12px; padding: 6px; background: #fff;
+    cursor: pointer; text-align: center; font: inherit; transition: border-color .15s, transform .12s;
+  }
+  .wallpaper-option:hover { border-color: #93c5fd; transform: translateY(-1px); }
+  .wallpaper-option.is-selected { border-color: #4f7df3; box-shadow: 0 0 0 3px rgba(79,125,243,.18); }
+  .wallpaper-thumb {
+    display: block; height: 64px; border-radius: 8px; background-size: cover; background-position: center;
+    margin-bottom: 6px; border: 1px solid #e2e8f0;
+  }
+  .wallpaper-option strong { font-size: 11.5px; color: #14365d; }
+
   /* Sidebar Profile Switcher & Settings */
   .side-profile-btn {
     margin-top: auto; width: 100%; display: flex; align-items: center; gap: 10px;
@@ -527,9 +561,3 @@
     .form-row-2, .form-row-3 { grid-template-columns: 1fr; }
     .project-grid, .member-grid { grid-template-columns: 1fr; }
   }
-
-  #projectForm label, #projectForm input, #projectForm select { min-width:0; }
-  #projectForm input, #projectForm select { min-height:40px; }
-  #projectFormStatus:empty { display:none; }
-  #projectFormStatus {height:auto;color:#b45309;}
-  #projectForm .task-form-actions {justify-content:flex-end;}

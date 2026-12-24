@@ -113,8 +113,8 @@
             <div class="project-content">
               <div class="filter-bar" id="filterBar">
                 <input type="search" id="searchInput" placeholder="ค้นหาชื่องาน..." aria-label="ค้นหาชื่องาน">
-                <select id="projectFilter" aria-label="กรองตาม Project">
-                  <option value="">ทุก Project</option>
+                <select id="projectFilter" aria-label="กรองตามโครงการ">
+                  <option value="">ทุกโครงการ</option>
                 </select>
                 <select id="memberFilter" aria-label="กรองตามผู้รับผิดชอบ">
                   <option value="">ทุกทีม</option>
@@ -144,13 +144,13 @@
               <div id="projectsView" hidden>
                 <div id="projectGridWrap">
                   <div class="projects-toolbar">
-                    <p class="load-message" id="projectMessage"><?= projects.length ?> Project</p>
+                    <p class="load-message" id="projectMessage"><?= projects.length ?> โครงการ</p>
                     <div class="projects-toolbar-actions">
                       <label class="inline-check">
                         <input type="checkbox" id="showArchivedProjectsToggle">
                         <span>แสดง Archive (<span id="archivedCountLabel">0</span>)</span>
                       </label>
-                      <button type="button" class="primary-button" id="newProjectBtn">+ เพิ่ม Project</button>
+                      <button type="button" class="primary-button" id="newProjectBtn">+ เพิ่มโครงการ</button>
                     </div>
                   </div>
                   <div class="project-grid" id="projectGrid"></div>
@@ -158,7 +158,7 @@
                 <div id="projectDetailWrap" hidden>
                   <div class="project-detail-bar">
                     <div class="project-detail-left">
-                      <button type="button" class="secondary-button" id="projectBackBtn">← กลับไปรวม Project</button>
+                      <button type="button" class="secondary-button" id="projectBackBtn">← กลับไปรวมโครงการ</button>
                       <div>
                         <h4 id="projectDetailTitle"></h4>
                         <small id="projectDetailMeta"></small>
@@ -166,10 +166,10 @@
                       </div>
                     </div>
                     <div class="project-detail-actions">
-                      <button type="button" class="secondary-button" id="projectEditBtn">แก้ไข Project</button>
+                      <button type="button" class="secondary-button" id="projectEditBtn">แก้ไขโครงการ</button>
                       <button type="button" class="secondary-button" id="projectArchiveBtn">เก็บเข้า Archive</button>
-                      <button type="button" class="delete-button" id="projectDeleteBtn">ลบ Project</button>
-                      <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานใน Project นี้</button>
+                      <button type="button" class="delete-button" id="projectDeleteBtn">ลบโครงการ</button>
+                      <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
                     </div>
                   </div>
                   <div id="projectDetailTaskList"></div>
@@ -181,7 +181,7 @@
                 <div class="production-head">
                   <div>
                     <h4>งาน Production (<span id="productionCountLabel">0</span> งาน)</h4>
-                    <small>รวมงานผลิต (task_kind = production) จากทุก Project • แสดง Task, Project, Owner, Status และ Due Date</small>
+                    <small>รวมงานผลิต (task_kind = production) จากทุกโครงการ • แสดง Task, Project, Owner, Status และ Due Date</small>
                   </div>
                   <button type="button" class="primary-button" id="newProductionTaskBtn">+ เพิ่มงาน Production</button>
                 </div>
@@ -260,28 +260,155 @@
                 <p id="placeholderCopy">มุมมองนี้จะเชื่อมข้อมูลในขั้นตอนถัดไป</p>
               </div>
 
-              <!-- Settings View -->
+              <!-- Settings View (6 Menus per Master Brief 3.10 — No Notifications, No 5/7 Toggle) -->
               <div class="settings-panel" id="settingsPanel" hidden>
-                <div class="account-summary-card">
-                  <div>
-                    <div class="eyebrow">GOOGLE ACCOUNT SESSION</div>
-                    <strong><?= viewer.email ?></strong>
-                    <small id="settingsSessionHint">
-                      <?= viewer.authMode === "shared" ? "เข้าใช้งานผ่านอีเมลกลางของทีม · เลือกโปรไฟล์ของตัวเองได้ด้านบน" : (viewer.authMode === "owner" ? "บัญชีเจ้าของระบบ (Admin) · เชื่อมต่อ Google Sheets (อ่าน/เขียน)" : "บัญชีสมาชิกทีม · ใช้งานตามสิทธิ์") ?>
-                    </small>
-                  </div>
-                  <button type="button" class="secondary-button" id="openProfilePickerBtn">เปลี่ยนโปรไฟล์</button>
+                <div class="settings-tabs" role="tablist" aria-label="เมนูตั้งค่า">
+                  <button type="button" class="settings-tab active" data-settings-tab="profile">My Profile</button>
+                  <button type="button" class="settings-tab" data-settings-tab="appearance">Appearance</button>
+                  <button type="button" class="settings-tab" data-settings-tab="team">Team Management</button>
+                  <button type="button" class="settings-tab" data-settings-tab="projects">Task &amp; Project Settings</button>
+                  <button type="button" class="settings-tab" data-settings-tab="calendar">Calendar &amp; Leave</button>
+                  <button type="button" class="settings-tab" data-settings-tab="system">System &amp; Data</button>
                 </div>
 
-                <div class="members-section-head">
-                  <h4>สมาชิกทีม (<span id="memberCountLabel"><?= members.length ?></span> คน)</h4>
-                  <small>อ่านจากแท็บ Members</small>
+                <!-- 1. My Profile -->
+                <div class="settings-pane" id="setTabProfile">
+                  <div class="settings-card">
+                    <div class="members-section-head">
+                      <h4>My Profile</h4>
+                      <button type="button" class="secondary-button" id="openProfilePickerBtn">สลับโปรไฟล์</button>
+                    </div>
+                    <form id="myProfileForm" class="task-form">
+                      <div class="form-row-2">
+                        <label>ชื่อแสดงผล (Display Name) *
+                          <input type="text" id="profDisplayNameInput" required maxlength="80">
+                        </label>
+                        <label>ชื่อเรียกสำหรับคำทักทาย (ไทย)
+                          <input type="text" id="profGreetingInput" maxlength="80" placeholder="เช่น พี่เพลง">
+                        </label>
+                      </div>
+                      <div class="form-row-2">
+                        <label>แผนก (Department)
+                          <input type="text" id="profDeptInput" maxlength="80" placeholder="เช่น Graphic / Production">
+                        </label>
+                        <label>ตำแหน่งงาน (ไม่บังคับ)
+                          <input type="text" id="profJobTitleInput" maxlength="100" placeholder="เพิ่มภายหลังได้">
+                        </label>
+                      </div>
+                      <div class="form-row-2">
+                        <label>ตัวอักษรแทนรูป (Initials)
+                          <input type="text" id="profInitialsInput" maxlength="4" placeholder="เช่น BO, YI">
+                        </label>
+                        <label>สีประจำตัว
+                          <input type="color" id="profColorInput" value="#5c88f8">
+                        </label>
+                      </div>
+                      <p class="task-result" id="myProfileStatus"></p>
+                      <div class="task-form-actions">
+                        <div class="task-form-actions-right">
+                          <button type="submit" class="primary-button" id="saveMyProfileBtn">บันทึกโปรไฟล์</button>
+                        </div>
+                      </div>
+                    </form>
+                  </div>
                 </div>
-                <div class="member-grid" id="memberGrid"></div>
+
+                <!-- 2. Appearance -->
+                <div class="settings-pane" id="setTabAppearance" hidden>
+                  <div class="settings-card">
+                    <h4>พื้นหลัง (6 แบบ · แยกตามโปรไฟล์)</h4>
+                    <small class="settings-sub">การเปลี่ยนพื้นหลังจะมีผลเฉพาะโปรไฟล์ที่เลือกอยู่ และบันทึกไว้เมื่อเปิดเว็บใหม่</small>
+                    <div class="wallpaper-grid" id="wallpaperGrid"></div>
+                  </div>
+                  <div class="settings-card">
+                    <h4>การแสดงผลและคำทักทาย</h4>
+                    <small class="settings-sub">คำทักทายเปลี่ยนอัตโนมัติ 4 ช่วงเวลาตามเวลาไทย (เช้า 05:00–10:59 · เที่ยง 11:00–13:59 · บ่าย 14:00–17:59 · เย็น 18:00–04:59) • ตาราง Task Weekly คงที่ 5 วัน (จันทร์–ศุกร์)</small>
+                  </div>
+                </div>
+
+                <!-- 3. Team Management -->
+                <div class="settings-pane" id="setTabTeam" hidden>
+                  <div class="members-section-head">
+                    <div>
+                      <h4>สมาชิกทีม (<span id="memberCountLabel"><?= members.length ?></span> คน)</h4>
+                      <small>อ่าน/เขียนแท็บ Members · BO และ YIM ใช้ตัวอักษรแทนรูปได้</small>
+                    </div>
+                    <button type="button" class="primary-button" id="newMemberBtn">+ เพิ่มสมาชิก</button>
+                  </div>
+                  <div class="member-grid" id="memberGrid"></div>
+                </div>
+
+                <!-- 4. Task & Project Settings -->
+                <div class="settings-pane" id="setTabProjects" hidden>
+                  <div class="settings-card">
+                    <div class="members-section-head">
+                      <h4>สถานะงานมาตรฐาน (5 สถานะ)</h4>
+                    </div>
+                    <div class="settings-chip-row">
+                      <span class="meta-chip">ยังไม่เริ่ม</span>
+                      <span class="meta-chip">กำลังทำ</span>
+                      <span class="meta-chip">รอตรวจ</span>
+                      <span class="meta-chip">รอข้อมูล</span>
+                      <span class="meta-chip">เสร็จแล้ว</span>
+                    </div>
+                  </div>
+                  <div class="settings-card">
+                    <div class="members-section-head">
+                      <div>
+                        <h4>โครงการทั้งหมด (<span id="settingsProjSummary">0</span>)</h4>
+                        <small>จัดการเพิ่ม แก้ไข Archive และลบโครงการได้จากหน้า Projects</small>
+                      </div>
+                      <button type="button" class="secondary-button" id="settingsGoProjectsBtn">เปิดหน้า Projects</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 5. Calendar & Leave -->
+                <div class="settings-pane" id="setTabCalendar" hidden>
+                  <div class="settings-card">
+                    <div class="members-section-head">
+                      <div>
+                        <h4>วันทำงานและเขตเวลา</h4>
+                        <small>วันทำงาน: จันทร์–ศุกร์ (5 วันคงที่) · เขตเวลา: Asia/Bangkok (เวลาไทย)</small>
+                      </div>
+                      <button type="button" class="secondary-button" id="settingsGoTimeOffBtn">เปิดหน้า วันลา/วันหยุด</button>
+                    </div>
+                  </div>
+                  <div class="settings-card">
+                    <h4>ประเภทการลาที่รองรับ (6 ประเภท)</h4>
+                    <div class="settings-chip-row">
+                      <span class="meta-chip">ลาพักร้อน</span>
+                      <span class="meta-chip">ลากิจ</span>
+                      <span class="meta-chip">ลาป่วย</span>
+                      <span class="meta-chip">Work from Home</span>
+                      <span class="meta-chip">ลาครึ่งวัน</span>
+                      <span class="meta-chip">อื่น ๆ</span>
+                    </div>
+                    <small class="settings-sub" id="settingsHolidaySummary"></small>
+                  </div>
+                </div>
+
+                <!-- 6. System & Data -->
+                <div class="settings-pane" id="setTabSystem" hidden>
+                  <div class="account-summary-card">
+                    <div>
+                      <div class="eyebrow">GOOGLE ACCOUNT SESSION</div>
+                      <strong><?= viewer.email ?></strong>
+                      <small id="settingsSessionHint">
+                        <?= viewer.authMode === "shared" ? "เข้าใช้งานผ่านบัญชีกลางของทีม · สิทธิ์ระบบระดับสมาชิก (การสลับโปรไฟล์ไม่เพิ่มสิทธิ์ระดับระบบ)" : (viewer.authMode === "owner" ? "บัญชีเจ้าของระบบ (Owner / Admin) · เชื่อมต่อ Google Sheets (อ่าน/เขียน)" : "บัญชีสมาชิกทีม · ใช้งานตามสิทธิ์") ?>
+                      </small>
+                    </div>
+                    <button type="button" class="secondary-button" id="exportBackupJsonBtn">สำรองข้อมูล (JSON)</button>
+                  </div>
+                  <div class="settings-card">
+                    <h4>ข้อมูลระบบและเวอร์ชัน</h4>
+                    <small class="settings-sub">ฐานข้อมูล: Google Sheets (Restricted) · เวอร์ชัน Web App: v27 · รองรับการซิงก์ 7 หน้าหลัก (Task Weekly, My Tasks, Projects, Production, Master Timeline, Master Calendar, วันลา/วันหยุด)</small>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
-          <footer class="page-footer"><span>FocusOS Task Weekly</span><span>v26 · Simplified Timeline &amp; P1 Complete</span></footer>
+          <footer class="page-footer"><span>FocusOS Task Weekly</span><span>v27 · Complete P0–P2 System</span></footer>
         </div>
       </main>
     </div>
@@ -366,36 +493,23 @@
         <div class="profile-modal-head">
           <div>
             <div class="eyebrow" id="projectModalEyebrow">NEW PROJECT</div>
-            <h3 id="projectModalTitle">เพิ่ม Project ใหม่</h3>
+            <h3 id="projectModalTitle">เพิ่มโครงการใหม่</h3>
           </div>
           <button type="button" class="modal-close-btn" id="projectModalClose" aria-label="ปิดหน้าต่าง">✕</button>
         </div>
         <form id="projectForm" class="task-form">
           <input type="hidden" id="projectIdInput" value="">
-          <div class="form-row-2">
-            <label>ชื่อ Project *
-              <input type="text" id="projectNameInput" required maxlength="200" placeholder="เช่น Event Launch 2027">
-            </label>
-            <label>ชื่อลูกค้า
-              <input id="projectClient" maxlength="200" placeholder="ชื่อบริษัทหรือลูกค้า">
-            </label>
-          </div>
-          <div class="form-row-3">
-            <label>วัน Setup<input type="date" id="project-setup"></label>
-            <label>วัน Event<input type="date" id="project-event"></label>
-            <label>วันรื้อถอน<input type="date" id="project-teardown"></label>
-          </div>
-          <label>สถานที่จัดงาน
-            <input id="projectVenue" maxlength="200" placeholder="ชื่อสถานที่ อาคาร หรือฮอลล์">
+          <label>ชื่อโครงการ (Project) *
+            <input type="text" id="projectNameInput" required maxlength="200" placeholder="เช่น Event Launch 2027">
           </label>
-          <label>ผู้รับผิดชอบ Project
-            <select id="projectOwner"></select>
+          <label>รายละเอียดโครงการ
+            <textarea id="projectDescInput" rows="3" maxlength="2000" placeholder="รายละเอียดหรือขอบเขตโครงการ (ถ้ามี)..."></textarea>
           </label>
-          <p class="task-result" id="projectFormStatus" role="status"></p>
+          <p class="task-result" id="projectFormStatus"></p>
           <div class="task-form-actions">
             <div class="task-form-actions-right">
               <button type="button" class="secondary-button" id="cancelProjectModalBtn">ยกเลิก</button>
-              <button type="submit" class="primary-button" id="saveProjectBtn">บันทึก Project</button>
+              <button type="submit" class="primary-button" id="saveProjectBtn">บันทึกโครงการ</button>
             </div>
           </div>
         </form>
@@ -450,6 +564,52 @@
             <div class="task-form-actions-right">
               <button type="button" class="secondary-button" id="cancelEventModalBtn">ยกเลิก</button>
               <button type="submit" class="primary-button" id="saveEventBtn">บันทึก Milestone</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Create Member Modal -->
+    <div class="profile-modal-backdrop" id="memberModal" hidden>
+      <div class="profile-modal task-modal" role="dialog" aria-modal="true" aria-labelledby="memberModalTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow">TEAM MANAGEMENT</div>
+            <h3 id="memberModalTitle">เพิ่มสมาชิกใหม่</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="memberModalClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <form id="memberForm" class="task-form">
+          <div class="form-row-2">
+            <label>ชื่อแสดงผล (Display Name) *
+              <input type="text" id="newMemNameInput" required maxlength="80" placeholder="เช่น MINT">
+            </label>
+            <label>ชื่อเรียกภาษาไทย
+              <input type="text" id="newMemGreetingInput" maxlength="80" placeholder="เช่น คุณมิ้นท์">
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label>แผนก
+              <input type="text" id="newMemDeptInput" maxlength="80" placeholder="เช่น Creative">
+            </label>
+            <label>ตำแหน่งงาน (ไม่บังคับ)
+              <input type="text" id="newMemJobInput" maxlength="100" placeholder="เพิ่มภายหลังได้">
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label>ตัวอักษรแทนรูป (Initials)
+              <input type="text" id="newMemInitialsInput" maxlength="4" placeholder="เช่น MI">
+            </label>
+            <label>สีประจำตัว
+              <input type="color" id="newMemColorInput" value="#5c88f8">
+            </label>
+          </div>
+          <p class="task-result" id="memberFormStatus"></p>
+          <div class="task-form-actions">
+            <div class="task-form-actions-right">
+              <button type="button" class="secondary-button" id="cancelMemberModalBtn">ยกเลิก</button>
+              <button type="submit" class="primary-button" id="saveMemberBtn">บันทึกสมาชิก</button>
             </div>
           </div>
         </form>

@@ -133,7 +133,6 @@ function parseProjects_(rows) {
       status: st,
       color: cell(row, "color"),
       client_name: cell(row, "client_name"),
-      owner_member_id: cell(row, "owner_member_id"),
       venue: cell(row, "venue")
     });
   });
@@ -518,7 +517,7 @@ function apiCreateTask(payload) {
 
   var projectId = String(input.project_id || "").trim();
   if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-    throw new Error("ไม่พบ Project ที่เลือก");
+    throw new Error("ไม่พบโครงการที่เลือก");
   }
 
   var status = String(input.status || "not_started").trim();
@@ -618,7 +617,7 @@ function apiUpdateTask(payload) {
     if (Object.prototype.hasOwnProperty.call(input, "project_id")) {
       var projectId = String(input.project_id || "").trim();
       if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-        throw new Error("ไม่พบ Project ที่เลือก");
+        throw new Error("ไม่พบโครงการที่เลือก");
       }
       writeField("project_id", projectId);
     }
@@ -829,102 +828,106 @@ function generateProjectId_() {
   return "PRJ-" + datePart + "-" + randPart;
 }
 
-function apiCreateProject(payload) { return saveProject_(payload || {}, true); }
-function apiUpdateProject(payload) { return saveProject_(payload || {}, false); }
+function apiCreateProject(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var name = String(input.project_name || "").trim();
+  if (!name) throw new Error("กรุณาระบุชื่อโครงการ");
+  if (name.length > 200) throw new Error("ชื่อโครงการยาวเกินไป");
+  var desc = String(input.description || "").trim().slice(0, 2000);
 
-// Commit Project and its milestones together, without rewriting unrelated cells.
-function saveProject_(input, creating) {
   return withWriteLock_(function () {
-    var ctx = requireAuthorizedContext_();
+    var fresh = readBootstrap_();
+    var dup = fresh.projects.some(function (p) {
+      return p.project_name.toLowerCase() === name.toLowerCase();
+    });
+    if (dup) throw new Error("มีโครงการชื่อนี้อยู่แล้ว");
+
     var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
-    var id = creating ? generateProjectId_() : String(input.project_id || "").trim();
-    var existing = ctx.projects.find(function(p){ return p.project_id === id; });
-    if (!creating && !existing) throw new Error("ไม่พบ Project");
+    var sheet = ss.getSheetByName("Projects");
+    if (!sheet) throw new Error("Projects tab missing");
+    var info = getHeaderMap_(sheet);
+    var projectId = generateProjectId_();
     var now = nowBangkok_();
-    var requests = [];
-    function queue(tab, key, recordId, values, insert) {
-      var sheet = ss.getSheetByName(tab);
-      var info = getHeaderMap_(sheet);
-      var sheetId = sheet.getSheetId();
-      Object.keys(values).forEach(function(k){
-        if (!info.map[k]) throw new Error(tab+" ไม่มีคอลัมน์ "+k);
-      });
-      function cell(v) {
-        return {userEnteredValue: typeof v==="boolean" ? {boolValue:v} : {stringValue:String(v)}};
-      }
-      if (insert) {
-        values[key] = recordId;
-        var cells = info.headers.map(function(k){
-          return Object.prototype.hasOwnProperty.call(values,k) ? cell(values[k]) : {};
-        });
-        requests.push({appendCells:{sheetId:sheetId,rows:[{values:cells}],fields:"userEnteredValue"}});
-      } else {
-        var index = sheet.getRange(1,info.map[key],sheet.getLastRow(),1).getDisplayValues()
-          .findIndex(function(row){return String(row[0]).trim()===recordId;});
-        if(index<1) throw new Error("ไม่พบรายการ กรุณาโหลดใหม่");
-        Object.keys(values).forEach(function(k){
-          requests.push({updateCells:{start:{sheetId:sheetId,rowIndex:index,columnIndex:info.map[k]-1},
-            rows:[{values:[cell(values[k])]}],fields:"userEnteredValue"}});
-        });
+
+    var row = new Array(info.headers.length).fill("");
+    function setCol(colName, val) {
+      if (info.map[colName]) row[info.map[colName] - 1] = safeCellValue_(val);
+    }
+    setCol("project_id", projectId);
+    setCol("project_name", name);
+    setCol("description", desc);
+    setCol("status", "active");
+    setCol("is_pinned", false);
+    setCol("created_at", now);
+    setCol("updated_at", now);
+
+    sheet.appendRow(row);
+    return {
+      ok: true,
+      project_id: projectId,
+      projects: readBootstrap_().projects
+    };
+  });
+}
+
+function apiUpdateProject(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var projectId = String(input.project_id || "").trim();
+  if (!projectId) throw new Error("ไม่พบรหัสโครงการ");
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Projects");
+    if (!sheet) throw new Error("Projects tab missing");
+    var info = getHeaderMap_(sheet);
+    var idCol = info.map.project_id;
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("ไม่พบโครงการ");
+
+    var ids = sheet.getRange(2, idCol, lastRow - 1, 1).getDisplayValues();
+    var rowNum = -1;
+    for (var i = 0; i < ids.length; i += 1) {
+      if (String(ids[i][0] || "").trim() === projectId) {
+        rowNum = i + 2;
+        break;
       }
     }
-    var fields = {updated_at:now};
-    if (creating) {
-      fields.created_at=now;
-      fields.status="active";
-      fields.is_pinned=false;
+    if (rowNum < 2) throw new Error("ไม่พบโครงการรหัส " + projectId);
+
+    var now = nowBangkok_();
+    function writeField(colName, val) {
+      if (info.map[colName]) sheet.getRange(rowNum, info.map[colName]).setValue(safeCellValue_(val));
     }
-    ["project_name","client_name","venue","owner_member_id","description"].forEach(function(k){
-      if (Object.prototype.hasOwnProperty.call(input,k)) fields[k]=String(input[k] || "").trim().slice(0,k==="description"?2000:200);
-    });
-    if ((creating || "project_name" in fields) && !fields.project_name) throw new Error("กรุณาระบุชื่อ Project");
-    if (fields.project_name && ctx.projects.some(function(p){
-      return p.project_id!==id && p.project_name.toLowerCase()===fields.project_name.toLowerCase();
-    })) throw new Error("มี Project ชื่อนี้อยู่แล้ว");
-    if (fields.owner_member_id && fields.owner_member_id!==(existing || {}).owner_member_id &&
-        !ctx.members.some(function(m){return m.member_id===fields.owner_member_id;})) throw new Error("ไม่พบผู้รับผิดชอบ");
-    if (!creating && ALLOWED_PROJECT_STATUSES_.indexOf(input.status)>=0) fields.status=input.status;
-    queue("Projects","project_id",id,fields,creating);
-    var dates=input.dates || {};
-    var previous="";
-    var titles={setup:"Setup",event:"Event",teardown:"รื้อถอน"};
-    ["setup","event","teardown"].forEach(function(k){
-      if (!Object.prototype.hasOwnProperty.call(dates,k)) return;
-      var date=String(dates[k] || "");
-      if(date && (!/^\d{4}-\d\d-\d\d$/.test(date) || isNaN(Date.parse(date)) ||
-          new Date(date).toISOString().slice(0,10)!==date || date<previous))
-        throw new Error("กรุณาตรวจวัน Setup → Event → รื้อถอน");
-      if(date) previous=date;
-      var events=ctx.projectEvents.filter(function(e){return e.project_id===id && e.event_type===k;});
-      var ev=events[0];
-      if(events.length>1 || (ev && ev.start_date!==ev.end_date)) throw new Error("กรุณาแก้ช่วงวันใน Timeline");
-      if(!ev && !date) return;
-      var data={updated_at:now};
-      if(!date) data.status="cancelled";
-      else {
-        if(!ev) {
-          data.project_id=id;
-          data.event_type=k;
-          data.event_name=titles[k];
-          data.status="active";
-        }
-        if(!ev || ev.start_date!==date) data.start_date=data.end_date=date;
-        if(!ev || (ev.venue===existing.venue && "venue" in fields && ev.venue!==fields.venue))
-          data.venue=fields.venue || "";
-        if(ev && Object.keys(data).length===1) return;
-      }
-      queue("Project_Events","event_id",ev?ev.event_id:generateEventId_(),data,!ev);
-    });
-    Sheets.Spreadsheets.batchUpdate({requests:requests},ctx.spreadsheetId);
-    var result=readBootstrap_();
-    return {ok:true,project_id:id,projects:result.projects,projectEvents:result.projectEvents};
+
+    if (Object.prototype.hasOwnProperty.call(input, "project_name")) {
+      var name = String(input.project_name || "").trim();
+      if (!name) throw new Error("กรุณาระบุชื่อโครงการ");
+      writeField("project_name", name.slice(0, 200));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "description")) {
+      writeField("description", String(input.description || "").trim().slice(0, 2000));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "status")) {
+      var st = String(input.status || "active").trim().toLowerCase();
+      if (ALLOWED_PROJECT_STATUSES_.indexOf(st) < 0) st = "active";
+      writeField("status", st);
+    }
+    writeField("updated_at", now);
+
+    return {
+      ok: true,
+      project_id: projectId,
+      projects: readBootstrap_().projects
+    };
   });
 }
 
 function apiDeleteProject(projectId) {
   var ctx = requireAuthorizedContext_();
   var cleanId = String(projectId || "").trim();
-  if (!cleanId) throw new Error("ไม่พบรหัส Project");
+  if (!cleanId) throw new Error("ไม่พบรหัสโครงการ");
 
   return withWriteLock_(function () {
     var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
@@ -986,6 +989,108 @@ function apiDeleteProject(projectId) {
       deleted_tasks_count: deletedTasksCount,
       projects: fresh.projects,
       tasks: fresh.tasks
+    };
+  });
+}
+
+function apiUpdateMemberProfile(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var memberId = String(input.member_id || "").trim();
+  if (!memberId) throw new Error("ไม่พบรหัสสมาชิก");
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Members");
+    if (!sheet) throw new Error("Members tab missing");
+    var info = getHeaderMap_(sheet);
+    var idCol = info.map.member_id;
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("ไม่พบสมาชิก");
+
+    var ids = sheet.getRange(2, idCol, lastRow - 1, 1).getDisplayValues();
+    var rowNum = -1;
+    for (var i = 0; i < ids.length; i += 1) {
+      if (String(ids[i][0] || "").trim() === memberId) { rowNum = i + 2; break; }
+    }
+    if (rowNum < 2) throw new Error("ไม่พบสมาชิกรหัส " + memberId);
+
+    function writeField(colName, val) {
+      if (info.map[colName]) sheet.getRange(rowNum, info.map[colName]).setValue(safeCellValue_(val));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "display_name")) {
+      var dn = String(input.display_name || "").trim();
+      if (!dn) throw new Error("กรุณาระบุชื่อแสดงผล");
+      writeField("display_name", dn.slice(0, 80));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "greeting_name_th")) {
+      writeField("greeting_name_th", String(input.greeting_name_th || "").trim().slice(0, 80));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "department")) {
+      writeField("department", String(input.department || "").trim().slice(0, 80));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "job_title")) {
+      writeField("job_title", String(input.job_title || "").trim().slice(0, 100));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "initials")) {
+      var ini = String(input.initials || "").trim().slice(0, 4);
+      if (ini) writeField("initials", ini);
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "profile_color")) {
+      var clr = String(input.profile_color || "").trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(clr)) writeField("profile_color", clr);
+    }
+    writeField("updated_at", nowBangkok_());
+
+    return {
+      ok: true,
+      member_id: memberId,
+      members: readBootstrap_().members
+    };
+  });
+}
+
+function apiCreateMember(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var displayName = String(input.display_name || "").trim();
+  if (!displayName) throw new Error("กรุณาระบุชื่อสมาชิก");
+  var cleanSlug = displayName.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 10) || "USER";
+  var rand = Utilities.getUuid().replace(/-/g, "").slice(0, 4).toUpperCase();
+  var memberId = "MEM-" + cleanSlug + "-" + rand;
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Members");
+    if (!sheet) throw new Error("Members tab missing");
+    var info = getHeaderMap_(sheet);
+    var now = nowBangkok_();
+
+    var row = new Array(info.headers.length).fill("");
+    function setCol(colName, val) {
+      if (info.map[colName]) row[info.map[colName] - 1] = safeCellValue_(val);
+    }
+    var clr = String(input.profile_color || "#5c88f8").trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(clr)) clr = "#5c88f8";
+    setCol("member_id", memberId);
+    setCol("display_name", displayName.slice(0, 80));
+    setCol("email", normalizeEmail_(input.email || ""));
+    setCol("role", "member");
+    setCol("is_active", true);
+    setCol("department", String(input.department || "").trim().slice(0, 80));
+    setCol("job_title", String(input.job_title || "").trim().slice(0, 100));
+    setCol("initials", String(input.initials || displayName.slice(0, 2)).trim().toUpperCase().slice(0, 4));
+    setCol("profile_color", clr);
+    setCol("avatar_url", "");
+    setCol("created_at", now);
+    setCol("updated_at", now);
+    setCol("greeting_name_th", String(input.greeting_name_th || displayName).trim().slice(0, 80));
+
+    sheet.appendRow(row);
+    return {
+      ok: true,
+      member_id: memberId,
+      members: readBootstrap_().members
     };
   });
 }
@@ -1099,7 +1204,7 @@ function apiCreateProjectEvent(payload) {
   var input = payload || {};
   var projectId = String(input.project_id || "").trim();
   if (!projectId || !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-    throw new Error("กรุณาเลือก Project");
+    throw new Error("กรุณาเลือกโครงการ");
   }
   var eventName = String(input.event_name || "").trim();
   if (!eventName) throw new Error("กรุณาระบุชื่อ Milestone");
@@ -1169,7 +1274,7 @@ function apiUpdateProjectEvent(payload) {
     }
     if (Object.prototype.hasOwnProperty.call(input, "project_id")) {
       var pid = String(input.project_id || "").trim();
-      if (!pid || !ctx.projects.some(function (p) { return p.project_id === pid; })) throw new Error("ไม่พบ Project");
+      if (!pid || !ctx.projects.some(function (p) { return p.project_id === pid; })) throw new Error("ไม่พบโครงการ");
       writeField("project_id", pid);
     }
     if (Object.prototype.hasOwnProperty.call(input, "event_type")) {

@@ -32,6 +32,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
             <span>Projects</span>
           </button>
+          <button class="tab-button" type="button" data-view="production">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18V8l-6 4V8l-6 4V4H3v16Z"/></svg>
+            <span>Production</span>
+          </button>
           <div class="nav-section-label">OVERVIEW</div>
           <button class="tab-button" type="button" data-view="timeline">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h8M3 12h14M3 18h18"/></svg>
@@ -139,15 +143,17 @@
               <!-- Projects Grid & Project Detail Task List -->
               <div id="projectsView" hidden>
                 <div id="projectGridWrap">
-                  <p class="load-message" id="projectMessage"><?= projects.length ?> โครงการ</p>
-                  <div class="project-grid" id="projectGrid">
-                    <? projects.forEach(function(project) { ?>
-                      <article class="project-card" data-project-id="<?= project.project_id ?>">
-                        <strong><?= project.project_name ?></strong>
-                        <small class="project-count" data-project-count="<?= project.project_id ?>">0 งาน</small>
-                      </article>
-                    <? }); ?>
+                  <div class="projects-toolbar">
+                    <p class="load-message" id="projectMessage"><?= projects.length ?> โครงการ</p>
+                    <div class="projects-toolbar-actions">
+                      <label class="inline-check">
+                        <input type="checkbox" id="showArchivedProjectsToggle">
+                        <span>แสดง Archive (<span id="archivedCountLabel">0</span>)</span>
+                      </label>
+                      <button type="button" class="primary-button" id="newProjectBtn">+ เพิ่มโครงการ</button>
+                    </div>
                   </div>
+                  <div class="project-grid" id="projectGrid"></div>
                 </div>
                 <div id="projectDetailWrap" hidden>
                   <div class="project-detail-bar">
@@ -156,12 +162,30 @@
                       <div>
                         <h4 id="projectDetailTitle"></h4>
                         <small id="projectDetailMeta"></small>
+                        <small id="projectDetailDesc"></small>
                       </div>
                     </div>
-                    <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
+                    <div class="project-detail-actions">
+                      <button type="button" class="secondary-button" id="projectEditBtn">แก้ไขโครงการ</button>
+                      <button type="button" class="secondary-button" id="projectArchiveBtn">เก็บเข้า Archive</button>
+                      <button type="button" class="delete-button" id="projectDeleteBtn">ลบโครงการ</button>
+                      <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
+                    </div>
                   </div>
                   <div id="projectDetailTaskList"></div>
                 </div>
+              </div>
+
+              <!-- Production View (Simplified: task_kind = production) -->
+              <div id="productionView" hidden>
+                <div class="production-head">
+                  <div>
+                    <h4>งาน Production (<span id="productionCountLabel">0</span> งาน)</h4>
+                    <small>รวมงานผลิต (task_kind = production) จากทุกโครงการ • แสดง Task, Project, Owner, Status และ Due Date</small>
+                  </div>
+                  <button type="button" class="primary-button" id="newProductionTaskBtn">+ เพิ่มงาน Production</button>
+                </div>
+                <div id="productionTaskList"></div>
               </div>
 
               <!-- Master Calendar -->
@@ -224,30 +248,11 @@
                   <h4>สมาชิกทีม (<span id="memberCountLabel"><?= members.length ?></span> คน)</h4>
                   <small>อ่านจากแท็บ Members</small>
                 </div>
-                <div class="member-grid" id="memberGrid">
-                  <? members.forEach(function(member) { ?>
-                    <article class="member-card" data-member-id="<?= member.member_id ?>">
-                      <span class="member-avatar" style="background: <?= member.profile_color ?>;">
-                        <? if (member.avatar_url) { ?>
-                          <img src="<?= member.avatar_url ?>" alt="<?= member.display_name ?>">
-                        <? } else { ?>
-                          <span><?= member.initials ?></span>
-                        <? } ?>
-                      </span>
-                      <div class="member-info">
-                        <div class="member-name-row">
-                          <strong><?= member.display_name ?></strong>
-                          <span class="role-badge role-<?= member.role ?>"><?= member.role === "admin" ? "ผู้ดูแล" : "สมาชิก" ?></span>
-                        </div>
-                        <small><?= member.greeting_name_th ?><?= member.department ? " · " + member.department : "" ?><?= member.job_title ? " · " + member.job_title : "" ?></small>
-                      </div>
-                    </article>
-                  <? }); ?>
-                </div>
+                <div class="member-grid" id="memberGrid"></div>
               </div>
             </div>
           </section>
-          <footer class="page-footer"><span>FocusOS Task Weekly</span><span>v23 · Weekly Matrix, Projects &amp; Time Off</span></footer>
+          <footer class="page-footer"><span>FocusOS Task Weekly</span><span>v25 · Projects CRUD, Member Delete &amp; Production</span></footer>
         </div>
       </main>
     </div>
@@ -307,6 +312,10 @@
               <input type="date" id="taskDueDateInput">
             </label>
           </div>
+          <label class="inline-check">
+            <input type="checkbox" id="taskIsProductionInput">
+            <span>เป็นงาน Production (แสดงในหน้า Production)</span>
+          </label>
           <label>รายละเอียด / หมายเหตุ
             <textarea id="taskDescInput" rows="3" maxlength="5000" placeholder="รายละเอียดเพิ่มเติม..."></textarea>
           </label>
@@ -316,6 +325,35 @@
             <div class="task-form-actions-right">
               <button type="button" class="secondary-button" id="cancelTaskBtn">ยกเลิก</button>
               <button type="submit" class="primary-button" id="saveTaskBtn">บันทึกงาน</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Create / Edit Project Modal -->
+    <div class="profile-modal-backdrop" id="projectModal" hidden>
+      <div class="profile-modal task-modal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow" id="projectModalEyebrow">NEW PROJECT</div>
+            <h3 id="projectModalTitle">เพิ่มโครงการใหม่</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="projectModalClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <form id="projectForm" class="task-form">
+          <input type="hidden" id="projectIdInput" value="">
+          <label>ชื่อโครงการ (Project) *
+            <input type="text" id="projectNameInput" required maxlength="200" placeholder="เช่น Event Launch 2027">
+          </label>
+          <label>รายละเอียดโครงการ
+            <textarea id="projectDescInput" rows="3" maxlength="2000" placeholder="รายละเอียดหรือขอบเขตโครงการ (ถ้ามี)..."></textarea>
+          </label>
+          <p class="task-result" id="projectFormStatus"></p>
+          <div class="task-form-actions">
+            <div class="task-form-actions-right">
+              <button type="button" class="secondary-button" id="cancelProjectModalBtn">ยกเลิก</button>
+              <button type="submit" class="primary-button" id="saveProjectBtn">บันทึกโครงการ</button>
             </div>
           </div>
         </form>

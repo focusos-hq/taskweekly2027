@@ -2,7 +2,8 @@
 
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
-var ALLOWED_KINDS_ = ["standalone", "master", "sub"];
+var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
+var ALLOWED_PROJECT_STATUSES_ = ["active", "completed", "archived"];
 var ALLOWED_LEAVE_TYPES_ = ["ลาพักร้อน", "ลากิจ", "ลาป่วย", "Work from Home", "ลาครึ่งวัน", "อื่น ๆ"];
 
 function normalizeEmail_(value) {
@@ -105,19 +106,36 @@ function parseMembers_(rows) {
 function parseProjects_(rows) {
   var list = (rows || []).slice();
   var headers = (list.shift() || []).map(function (h) { return String(h || "").trim(); });
-  if (headers[0] !== "project_id" || headers[2] !== "project_name") {
+  var col = Object.create(null);
+  headers.forEach(function (h, idx) { if (h) col[h] = idx; });
+  if (col.project_id == null || col.project_name == null) {
     throw new Error("Unexpected project columns");
   }
+  function cell(row, key) {
+    var idx = col[key];
+    return idx == null ? "" : String((row && row[idx]) || "").trim();
+  }
   var seen = Object.create(null);
-  return list
-    .filter(function (row) { return row && (row[0] || row[2]); })
-    .map(function (row) {
-      var key = String(row[0] || "").trim();
-      var name = String(row[2] || "").trim();
-      if (!key || !name || seen[key]) throw new Error("Invalid project row");
-      seen[key] = true;
-      return { project_id: key, project_name: name };
+  var projects = [];
+  list.forEach(function (row) {
+    var key = cell(row, "project_id");
+    var name = cell(row, "project_name");
+    if (!key && !name) return;
+    if (!key || !name || seen[key]) return;
+    seen[key] = true;
+    var st = cell(row, "status").toLowerCase();
+    if (ALLOWED_PROJECT_STATUSES_.indexOf(st) < 0) st = "active";
+    projects.push({
+      project_id: key,
+      project_name: name,
+      description: cell(row, "description"),
+      status: st,
+      color: cell(row, "color"),
+      client_name: cell(row, "client_name"),
+      venue: cell(row, "venue")
     });
+  });
+  return projects;
 }
 
 function parseAssignees_(rows) {
@@ -277,7 +295,7 @@ function requireAuthorizedContext_() {
   if (!id) throw new Error("Missing spreadsheet setting");
 
   var response = Sheets.Spreadsheets.Values.batchGet(id, {
-    ranges: ["Settings!A:B", "Members!A:M", "Projects!A:C", "Tasks!A:AB", "Task_Assignees!A:E", "Holidays!A:G", "Leaves!A:J"],
+    ranges: ["Settings!A:B", "Members!A:M", "Projects!A:M", "Tasks!A:AB", "Task_Assignees!A:E", "Holidays!A:G", "Leaves!A:J"],
     valueRenderOption: "FORMATTED_VALUE"
   });
   var ranges = (response && response.valueRanges) || [];
@@ -570,6 +588,11 @@ function apiUpdateTask(payload) {
       if (ALLOWED_PRIORITIES_.indexOf(priority) < 0) throw new Error("ความสำคัญไม่ถูกต้อง");
       writeField("priority", priority);
     }
+    if (Object.prototype.hasOwnProperty.call(input, "task_kind")) {
+      var kind = String(input.task_kind || "").trim();
+      if (ALLOWED_KINDS_.indexOf(kind) < 0) kind = "standalone";
+      writeField("task_kind", kind);
+    }
     if (Object.prototype.hasOwnProperty.call(input, "due_date")) {
       var dueDate = normalizeDateInput_(input.due_date);
       writeField("due_date", dueDate);
@@ -751,6 +774,275 @@ function apiCancelLeave(leaveId, actorMemberId) {
       ok: true,
       leave_id: cleanId,
       leaves: readBootstrap_().leaves
+    };
+  });
+}
+
+function generateProjectId_() {
+  var datePart = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyyMMdd");
+  var randPart = Utilities.getUuid().replace(/-/g, "").slice(0, 4).toUpperCase();
+  return "PRJ-" + datePart + "-" + randPart;
+}
+
+function apiCreateProject(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var name = String(input.project_name || "").trim();
+  if (!name) throw new Error("กรุณาระบุชื่อโครงการ");
+  if (name.length > 200) throw new Error("ชื่อโครงการยาวเกินไป");
+  var desc = String(input.description || "").trim().slice(0, 2000);
+
+  return withWriteLock_(function () {
+    var fresh = readBootstrap_();
+    var dup = fresh.projects.some(function (p) {
+      return p.project_name.toLowerCase() === name.toLowerCase();
+    });
+    if (dup) throw new Error("มีโครงการชื่อนี้อยู่แล้ว");
+
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Projects");
+    if (!sheet) throw new Error("Projects tab missing");
+    var info = getHeaderMap_(sheet);
+    var projectId = generateProjectId_();
+    var now = nowBangkok_();
+
+    var row = new Array(info.headers.length).fill("");
+    function setCol(colName, val) {
+      if (info.map[colName]) row[info.map[colName] - 1] = safeCellValue_(val);
+    }
+    setCol("project_id", projectId);
+    setCol("project_name", name);
+    setCol("description", desc);
+    setCol("status", "active");
+    setCol("is_pinned", false);
+    setCol("created_at", now);
+    setCol("updated_at", now);
+
+    sheet.appendRow(row);
+    return {
+      ok: true,
+      project_id: projectId,
+      projects: readBootstrap_().projects
+    };
+  });
+}
+
+function apiUpdateProject(payload) {
+  var ctx = requireAuthorizedContext_();
+  var input = payload || {};
+  var projectId = String(input.project_id || "").trim();
+  if (!projectId) throw new Error("ไม่พบรหัสโครงการ");
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var sheet = ss.getSheetByName("Projects");
+    if (!sheet) throw new Error("Projects tab missing");
+    var info = getHeaderMap_(sheet);
+    var idCol = info.map.project_id;
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error("ไม่พบโครงการ");
+
+    var ids = sheet.getRange(2, idCol, lastRow - 1, 1).getDisplayValues();
+    var rowNum = -1;
+    for (var i = 0; i < ids.length; i += 1) {
+      if (String(ids[i][0] || "").trim() === projectId) {
+        rowNum = i + 2;
+        break;
+      }
+    }
+    if (rowNum < 2) throw new Error("ไม่พบโครงการรหัส " + projectId);
+
+    var now = nowBangkok_();
+    function writeField(colName, val) {
+      if (info.map[colName]) sheet.getRange(rowNum, info.map[colName]).setValue(safeCellValue_(val));
+    }
+
+    if (Object.prototype.hasOwnProperty.call(input, "project_name")) {
+      var name = String(input.project_name || "").trim();
+      if (!name) throw new Error("กรุณาระบุชื่อโครงการ");
+      writeField("project_name", name.slice(0, 200));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "description")) {
+      writeField("description", String(input.description || "").trim().slice(0, 2000));
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "status")) {
+      var st = String(input.status || "active").trim().toLowerCase();
+      if (ALLOWED_PROJECT_STATUSES_.indexOf(st) < 0) st = "active";
+      writeField("status", st);
+    }
+    writeField("updated_at", now);
+
+    return {
+      ok: true,
+      project_id: projectId,
+      projects: readBootstrap_().projects
+    };
+  });
+}
+
+function apiDeleteProject(projectId) {
+  var ctx = requireAuthorizedContext_();
+  var cleanId = String(projectId || "").trim();
+  if (!cleanId) throw new Error("ไม่พบรหัสโครงการ");
+
+  return withWriteLock_(function () {
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+
+    // 1. Delete all tasks belonging to this project & their assignees (per Owner decision)
+    var deletedTaskIds = Object.create(null);
+    var deletedTasksCount = 0;
+    var taskSheet = ss.getSheetByName("Tasks");
+    if (taskSheet && taskSheet.getLastRow() >= 2) {
+      var tInfo = getHeaderMap_(taskSheet);
+      var tIdCol = tInfo.map.task_id;
+      var tProjCol = tInfo.map.project_id;
+      if (tIdCol && tProjCol) {
+        var tRows = taskSheet.getRange(2, 1, taskSheet.getLastRow() - 1, taskSheet.getLastColumn()).getDisplayValues();
+        for (var r = tRows.length - 1; r >= 0; r -= 1) {
+          if (String(tRows[r][tProjCol - 1] || "").trim() === cleanId) {
+            var tid = String(tRows[r][tIdCol - 1] || "").trim();
+            if (tid) deletedTaskIds[tid] = true;
+            taskSheet.deleteRow(r + 2);
+            deletedTasksCount += 1;
+          }
+        }
+      }
+    }
+
+    // 2. Clean Task_Assignees for deleted tasks
+    var asgSheet = ss.getSheetByName("Task_Assignees");
+    if (asgSheet && asgSheet.getLastRow() >= 2 && Object.keys(deletedTaskIds).length) {
+      var aInfo = getHeaderMap_(asgSheet);
+      var aTaskCol = aInfo.map.task_id;
+      if (aTaskCol) {
+        var aIds = asgSheet.getRange(2, aTaskCol, asgSheet.getLastRow() - 1, 1).getDisplayValues();
+        for (var a = aIds.length - 1; a >= 0; a -= 1) {
+          if (deletedTaskIds[String(aIds[a][0] || "").trim()]) {
+            asgSheet.deleteRow(a + 2);
+          }
+        }
+      }
+    }
+
+    // 3. Delete project row from Projects
+    var projSheet = ss.getSheetByName("Projects");
+    if (!projSheet) throw new Error("Projects tab missing");
+    var pInfo = getHeaderMap_(projSheet);
+    var pIdCol = pInfo.map.project_id;
+    if (projSheet.getLastRow() >= 2 && pIdCol) {
+      var pIds = projSheet.getRange(2, pIdCol, projSheet.getLastRow() - 1, 1).getDisplayValues();
+      for (var p = pIds.length - 1; p >= 0; p -= 1) {
+        if (String(pIds[p][0] || "").trim() === cleanId) {
+          projSheet.deleteRow(p + 2);
+        }
+      }
+    }
+
+    var fresh = readBootstrap_();
+    return {
+      ok: true,
+      project_id: cleanId,
+      deleted_tasks_count: deletedTasksCount,
+      projects: fresh.projects,
+      tasks: fresh.tasks
+    };
+  });
+}
+
+function apiDeleteMember(memberId) {
+  var ctx = requireAuthorizedContext_();
+  var cleanId = String(memberId || "").trim();
+  if (!cleanId) throw new Error("ไม่พบรหัสสมาชิก");
+
+  return withWriteLock_(function () {
+    var freshBefore = readBootstrap_();
+    if (!freshBefore.members.some(function (m) { return m.member_id === cleanId; })) {
+      throw new Error("ไม่พบสมาชิกรหัส " + cleanId);
+    }
+
+    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+
+    // 1. Identify all tasks owned by this member
+    var ownedTaskIds = Object.create(null);
+    freshBefore.tasks.forEach(function (t) {
+      if (t.owner_member_id === cleanId) ownedTaskIds[t.task_id] = true;
+    });
+
+    // 2. Delete owned tasks from Tasks
+    var deletedTasksCount = 0;
+    var taskSheet = ss.getSheetByName("Tasks");
+    if (taskSheet && taskSheet.getLastRow() >= 2 && Object.keys(ownedTaskIds).length) {
+      var tInfo = getHeaderMap_(taskSheet);
+      var tIdCol = tInfo.map.task_id;
+      if (tIdCol) {
+        var tIds = taskSheet.getRange(2, tIdCol, taskSheet.getLastRow() - 1, 1).getDisplayValues();
+        for (var r = tIds.length - 1; r >= 0; r -= 1) {
+          if (ownedTaskIds[String(tIds[r][0] || "").trim()]) {
+            taskSheet.deleteRow(r + 2);
+            deletedTasksCount += 1;
+          }
+        }
+      }
+    }
+
+    // 3. Clean Task_Assignees (either task was deleted OR member_id matches)
+    var asgSheet = ss.getSheetByName("Task_Assignees");
+    if (asgSheet && asgSheet.getLastRow() >= 2) {
+      var aInfo = getHeaderMap_(asgSheet);
+      var aTaskCol = aInfo.map.task_id;
+      var aMemCol = aInfo.map.member_id;
+      if (aTaskCol && aMemCol) {
+        var aRows = asgSheet.getRange(2, 1, asgSheet.getLastRow() - 1, asgSheet.getLastColumn()).getDisplayValues();
+        for (var a = aRows.length - 1; a >= 0; a -= 1) {
+          var tid = String(aRows[a][aTaskCol - 1] || "").trim();
+          var mid = String(aRows[a][aMemCol - 1] || "").trim();
+          if (ownedTaskIds[tid] || mid === cleanId) {
+            asgSheet.deleteRow(a + 2);
+          }
+        }
+      }
+    }
+
+    // 4. Clean Leaves referencing this member
+    var deletedLeavesCount = 0;
+    var leaveSheet = ss.getSheetByName("Leaves");
+    if (leaveSheet && leaveSheet.getLastRow() >= 2) {
+      var lInfo = getHeaderMap_(leaveSheet);
+      var lMemCol = lInfo.map.member_id;
+      if (lMemCol) {
+        var lIds = leaveSheet.getRange(2, lMemCol, leaveSheet.getLastRow() - 1, 1).getDisplayValues();
+        for (var l = lIds.length - 1; l >= 0; l -= 1) {
+          if (String(lIds[l][0] || "").trim() === cleanId) {
+            leaveSheet.deleteRow(l + 2);
+            deletedLeavesCount += 1;
+          }
+        }
+      }
+    }
+
+    // 5. Delete member row from Members
+    var memSheet = ss.getSheetByName("Members");
+    if (!memSheet) throw new Error("Members tab missing");
+    var mInfo = getHeaderMap_(memSheet);
+    var mIdCol = mInfo.map.member_id;
+    if (memSheet.getLastRow() >= 2 && mIdCol) {
+      var mIds = memSheet.getRange(2, mIdCol, memSheet.getLastRow() - 1, 1).getDisplayValues();
+      for (var m = mIds.length - 1; m >= 0; m -= 1) {
+        if (String(mIds[m][0] || "").trim() === cleanId) {
+          memSheet.deleteRow(m + 2);
+        }
+      }
+    }
+
+    var freshAfter = readBootstrap_();
+    return {
+      ok: true,
+      member_id: cleanId,
+      deleted_tasks_count: deletedTasksCount,
+      deleted_leaves_count: deletedLeavesCount,
+      members: freshAfter.members,
+      tasks: freshAfter.tasks,
+      leaves: freshAfter.leaves
     };
   });
 }

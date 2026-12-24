@@ -21,6 +21,7 @@
     weekly: { title: "Task Weekly", eyebrow: "WORKSPACE", badge: "Sample · ข้อมูลตัวอย่าง" },
     "my-tasks": { title: "My Tasks", eyebrow: "WORKSPACE", badge: "งานของโปรไฟล์ตัวอย่าง" },
     projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "โครงการและจำนวนงาน" },
+    production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุกโครงการ" },
     timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "รอเชื่อม Timeline" },
     calendar: { title: "Master Calendar", eyebrow: "OVERVIEW", badge: "ปฏิทินตามวันส่งงาน" },
     production: {title:"Production", eyebrow:"OVERVIEW", badge:"งานผลิต"},
@@ -80,7 +81,7 @@
     canSwitchProfile: true
   };
 
-  const members = [
+  let members = [
     {
       member_id: "SAMPLE-01",
       display_name: "MINT",
@@ -138,8 +139,8 @@
     }
   ];
 
-  const projects = [
-    { project_id: "PRJ-001", project_name: "Brand Refresh 2027" },
+  let projects = [
+    { project_id: "PRJ-001", project_name: "Brand Refresh 2027", status: "active", description: "รีแบรนด์ภาพลักษณ์องค์กรปี 2027" },
     { project_id: "PRJ-002", project_name: "Social Campaign Q1" },
     { project_id: "PRJ-003", project_name: "Website Launch" },
     { project_id: "PRJ-004", project_name: "Video Production" },
@@ -163,6 +164,7 @@
     {
       task_id: "DEMO-002",
       title: "จัดตารางถ่ายทำและคิวทีมงาน",
+      task_kind: "production",
       status: "review",
       priority: "high",
       project_id: "PRJ-004",
@@ -199,6 +201,7 @@
     {
       task_id: "DEMO-005",
       title: "ตัดต่อ Teaser 15 วินาที (Draft 1)",
+      task_kind: "production",
       status: "waiting",
       priority: "high",
       project_id: "PRJ-004",
@@ -253,6 +256,7 @@
     view: "weekly",
     weeklyTab: "overview",
     selectedProjectId: "",
+    showArchivedProjects: false,
     activeMember: null,
     weekOffset: 0,
     composer: null,
@@ -261,8 +265,9 @@
     saving: false
   };
 
-  const memberById = new Map(members.map((m) => [m.member_id, m]));
-  const projectById = new Map(projects.map((p) => [p.project_id, p]));
+  let memberById = new Map(members.map((m) => [m.member_id, m]));
+  let projectById = new Map(projects.map((p) => [p.project_id, p]));
+  function rebuildLookups() { memberById = new Map(members.map((m) => [m.member_id, m])); projectById = new Map(projects.map((p) => [p.project_id, p])); initDropdowns(); }
 
   const activeMemberKey = "taskweekly2027-sample-active-member";
   document.documentElement.style.setProperty("--wallpaper", 'url("assets/focusos-soft-blue.png")');
@@ -763,6 +768,7 @@
       task.collaborator_member_ids = Array.isArray(payload.collaborator_member_ids) ? payload.collaborator_member_ids.slice() : [];
     }
     if (Object.prototype.hasOwnProperty.call(payload, "status")) task.status = payload.status;
+    if (Object.prototype.hasOwnProperty.call(payload, "task_kind")) task.task_kind = payload.task_kind;
     if (Object.prototype.hasOwnProperty.call(payload, "priority")) task.priority = payload.priority;
     if (Object.prototype.hasOwnProperty.call(payload, "start_date")) task.start_date = payload.start_date;
     if (Object.prototype.hasOwnProperty.call(payload, "due_date")) {
@@ -1333,6 +1339,7 @@ function renderCurrentView() {
     document.getElementById("taskListView").hidden = true;
     document.getElementById("kanbanView").hidden = true;
     document.getElementById("projectsView").hidden = true;
+    document.getElementById("productionView").hidden = true;
     document.getElementById("calendarView").hidden = true;
     document.getElementById("opsView").hidden = true;
   document.getElementById("placeholderView").hidden = true;
@@ -1355,7 +1362,14 @@ function renderCurrentView() {
       renderTaskList(filtered);
     } else if (view === "projects") {
       document.getElementById("projectsView").hidden = false;
+      renderStaticGrids();
       renderProjectDetail();
+    } else if (view === "production") {
+      document.getElementById("productionView").hidden = false;
+      const prod = filtered.filter((t) => t.task_kind === "production");
+      document.getElementById("productionCountLabel").textContent = String(prod.length);
+      updateMetrics(prod);
+      renderTaskListInto(document.getElementById("productionTaskList"), prod, 'ยังไม่มีงาน Production ตัวอย่าง');
     } else if (view === "calendar") {
       document.getElementById("calendarView").hidden = false;
       renderCalendar(filtered);
@@ -1376,7 +1390,7 @@ function renderCurrentView() {
   const taskFormStatus = document.getElementById("taskFormStatus");
   const deleteTaskBtn = document.getElementById("deleteTaskBtn");
 
-  function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", presetDueDate = "") {
+  function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", presetDueDate = "", presetTaskKind = "standalone") {
     taskFormStatus.textContent = "";
     const isEdit = Boolean(task && task.task_id);
     document.getElementById("taskModalEyebrow").textContent = isEdit ? `EDIT TASK · ${task.task_id}` : "NEW TASK";
@@ -1390,6 +1404,7 @@ function renderCurrentView() {
     document.getElementById("taskStatusInput").value = isEdit ? task.status : "not_started";
     document.getElementById("taskStartDateInput").value = isEdit ? (task.start_date || "") : "";
     document.getElementById("taskDueDateInput").value = isEdit ? (task.due_date || "") : (presetDueDate || "");
+    const prodChk = document.getElementById("taskIsProductionInput"); if (prodChk) prodChk.checked = isEdit ? (task.task_kind === "production") : (presetTaskKind === "production");
     document.getElementById("taskDescInput").value = isEdit ? (task.description || "") : "";
 
     deleteTaskBtn.hidden = !isEdit;
@@ -1418,6 +1433,7 @@ function renderCurrentView() {
       status: document.getElementById("taskStatusInput").value,
       start_date: document.getElementById("taskStartDateInput").value,
       due_date: document.getElementById("taskDueDateInput").value,
+      task_kind: document.getElementById("taskIsProductionInput") && document.getElementById("taskIsProductionInput").checked ? "production" : "standalone",
       description: document.getElementById("taskDescInput").value.trim()
     };
     if (!payload.title) {
@@ -1471,6 +1487,49 @@ function renderCurrentView() {
     state.leaves.push({ leave_id: `DEMO-LV${demoLeaveCounter++}`, member_id: memberId, leave_type: document.getElementById("leaveTypeInput").value, start_date: startDate, end_date: endDate, status: "approved", notes: document.getElementById("leaveNotesInput").value.trim() });
     leaveModal.hidden = true; showToast("บันทึกวันลาแล้ว ✓ (โหมดตัวอย่าง)"); renderCurrentView();
   });
+
+  // P1 Sample bindings (Projects CRUD / Archive / Delete & Production)
+  const projModal = document.getElementById("projectModal");
+  const projForm = document.getElementById("projectForm");
+  let demoProjCounter = projects.length + 1;
+  function openProjectModal(proj = null) {
+    const isEdit = Boolean(proj && proj.project_id);
+    document.getElementById("projectModalTitle").textContent = isEdit ? "แก้ไขโครงการ" : "เพิ่มโครงการใหม่";
+    document.getElementById("projectIdInput").value = isEdit ? proj.project_id : "";
+    document.getElementById("projectNameInput").value = isEdit ? proj.project_name : "";
+    document.getElementById("projectDescInput").value = isEdit ? (proj.description || "") : "";
+    projModal.hidden = false;
+  }
+  document.getElementById("newProjectBtn").addEventListener("click", () => openProjectModal(null));
+  document.getElementById("projectModalClose").addEventListener("click", () => { projModal.hidden = true; });
+  document.getElementById("cancelProjectModalBtn").addEventListener("click", () => { projModal.hidden = true; });
+  document.getElementById("projectEditBtn").addEventListener("click", () => { const p = projectById.get(state.selectedProjectId); if (p) openProjectModal(p); });
+  document.getElementById("projectArchiveBtn").addEventListener("click", () => {
+    const p = projectById.get(state.selectedProjectId); if (!p) return;
+    p.status = p.status === "archived" ? "active" : "archived";
+    showToast("อัปเดตสถานะ Archive แล้ว ✓ (โหมดตัวอย่าง)"); renderCurrentView();
+  });
+  document.getElementById("projectDeleteBtn").addEventListener("click", () => {
+    const p = projectById.get(state.selectedProjectId); if (!p) return;
+    const cnt = state.tasks.filter((t) => t.project_id === p.project_id).length;
+    if (!confirm(`ยืนยันลบโครงการ "${p.project_name}" พร้อมงาน ${cnt} งาน? (โหมดตัวอย่าง)`)) return;
+    projects = projects.filter((x) => x.project_id !== p.project_id);
+    state.tasks = state.tasks.filter((t) => t.project_id !== p.project_id);
+    state.selectedProjectId = ""; rebuildLookups(); renderCurrentView();
+    showToast(`ลบโครงการ "${p.project_name}" แล้ว (โหมดตัวอย่าง)`);
+  });
+  projForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = document.getElementById("projectIdInput").value.trim();
+    const name = document.getElementById("projectNameInput").value.trim();
+    const desc = document.getElementById("projectDescInput").value.trim();
+    if (!name) return;
+    if (id && projectById.has(id)) { const p = projectById.get(id); p.project_name = name; p.description = desc; }
+    else { projects.push({ project_id: `PRJ-DEMO-${demoProjCounter++}`, project_name: name, description: desc, status: "active" }); }
+    projModal.hidden = true; rebuildLookups(); renderCurrentView();
+    showToast("บันทึกโครงการแล้ว ✓ (โหมดตัวอย่าง)");
+  });
+  document.getElementById("newProductionTaskBtn").addEventListener("click", () => openTaskModal(null, "", "", "", "production"));
 
   // Event bindings
   document.querySelectorAll("[data-view]").forEach((btn) => {

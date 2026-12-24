@@ -7,9 +7,9 @@
     <meta name="description" content="FocusOS Task Weekly 2027 — v16 interactive preview with sample data">
     <title>FocusOS · Task Weekly</title>
     <link rel="icon" type="image/png" href="assets/focusos-mark.png">
-    <link rel="stylesheet" href="styles.css?v=v24">
-    <link rel="stylesheet" href="v16-styles.css?v=v24">
-    <script src="app.js?v=v24" defer></script>
+    <link rel="stylesheet" href="styles.css?v=v25">
+    <link rel="stylesheet" href="v16-styles.css?v=v25">
+    <script src="app.js?v=v25" defer></script>
   </head>
   <body>
     <div class="app-frame" id="appFrame">
@@ -34,6 +34,10 @@
           <button class="tab-button" type="button" data-view="projects">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
             <span>Projects</span>
+          </button>
+          <button class="tab-button" type="button" data-view="production">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18V8l-6 4V8l-6 4V4H3v16Z"/></svg>
+            <span>Production</span>
           </button>
           <div class="nav-section-label">OVERVIEW</div>
           <button class="tab-button" type="button" data-view="timeline">
@@ -79,7 +83,7 @@
               </div>
             </div>
             <div class="topbar-actions">
-              <span class="connection-badge"><span aria-hidden="true"></span>Sample v24 · ข้อมูลตัวอย่าง</span>
+              <span class="connection-badge"><span aria-hidden="true"></span>Sample v25 · ข้อมูลตัวอย่าง</span>
             </div>
           </div>
           <section class="greeting-card" id="greetingCard" aria-label="คำทักทาย">
@@ -162,7 +166,16 @@
               <!-- Projects Grid & Project Detail Task List -->
               <div id="projectsView" hidden>
                 <div id="projectGridWrap">
-                  <p class="load-message" id="projectMessage"></p>
+                  <div class="projects-toolbar">
+                    <p class="load-message" id="projectMessage"></p>
+                    <div class="projects-toolbar-actions">
+                      <label class="inline-check">
+                        <input type="checkbox" id="showArchivedProjectsToggle">
+                        <span>แสดง Archive (<span id="archivedCountLabel">0</span>)</span>
+                      </label>
+                      <button type="button" class="primary-button" id="newProjectBtn">+ เพิ่มโครงการ</button>
+                    </div>
+                  </div>
                   <div class="project-grid" id="projectGrid"></div>
                 </div>
                 <div id="projectDetailWrap" hidden>
@@ -172,12 +185,30 @@
                       <div>
                         <h4 id="projectDetailTitle"></h4>
                         <small id="projectDetailMeta"></small>
+                        <small id="projectDetailDesc"></small>
                       </div>
                     </div>
-                    <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
+                    <div class="project-detail-actions">
+                      <button type="button" class="secondary-button" id="projectEditBtn">แก้ไขโครงการ</button>
+                      <button type="button" class="secondary-button" id="projectArchiveBtn">เก็บเข้า Archive</button>
+                      <button type="button" class="delete-button" id="projectDeleteBtn">ลบโครงการ</button>
+                      <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
+                    </div>
                   </div>
                   <div id="projectDetailTaskList"></div>
                 </div>
+              </div>
+
+              <!-- Production View (Simplified) -->
+              <div id="productionView" hidden>
+                <div class="production-head">
+                  <div>
+                    <h4>งาน Production ตัวอย่าง (<span id="productionCountLabel">0</span> งาน)</h4>
+                    <small>รวมงานผลิต (task_kind = production) จากทุกโครงการ • แสดง Task, Project, Owner, Status และ Due Date</small>
+                  </div>
+                  <button type="button" class="primary-button" id="newProductionTaskBtn">+ เพิ่มงาน Production</button>
+                </div>
+                <div id="productionTaskList"></div>
               </div>
 
               <!-- Master Calendar -->
@@ -247,7 +278,7 @@
           </section>
           <footer class="page-footer">
             <span>FocusOS Task Weekly</span>
-            <span>v24 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
+            <span>v25 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
           </footer>
         </div>
       </main>
@@ -308,6 +339,10 @@
               <input type="date" id="taskDueDateInput">
             </label>
           </div>
+          <label class="inline-check">
+            <input type="checkbox" id="taskIsProductionInput">
+            <span>เป็นงาน Production (แสดงในหน้า Production)</span>
+          </label>
           <label>รายละเอียด / หมายเหตุ
             <textarea id="taskDescInput" rows="3" maxlength="5000" placeholder="รายละเอียดเพิ่มเติม..."></textarea>
           </label>
@@ -322,6 +357,35 @@
         </form>
       </div>
     </div>
+    <!-- Create / Edit Project Modal -->
+    <div class="profile-modal-backdrop" id="projectModal" hidden>
+      <div class="profile-modal task-modal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow" id="projectModalEyebrow">NEW PROJECT</div>
+            <h3 id="projectModalTitle">เพิ่มโครงการใหม่</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="projectModalClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <form id="projectForm" class="task-form">
+          <input type="hidden" id="projectIdInput" value="">
+          <label>ชื่อโครงการ (Project) *
+            <input type="text" id="projectNameInput" required maxlength="200" placeholder="เช่น Event Launch 2027">
+          </label>
+          <label>รายละเอียดโครงการ
+            <textarea id="projectDescInput" rows="3" maxlength="2000" placeholder="รายละเอียดหรือขอบเขตโครงการ (ถ้ามี)..."></textarea>
+          </label>
+          <p class="task-result" id="projectFormStatus"></p>
+          <div class="task-form-actions">
+            <div class="task-form-actions-right">
+              <button type="button" class="secondary-button" id="cancelProjectModalBtn">ยกเลิก</button>
+              <button type="submit" class="primary-button" id="saveProjectBtn">บันทึกโครงการ</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- Create Leave Modal -->
     <div class="profile-modal-backdrop" id="leaveModal" hidden>
       <div class="profile-modal task-modal" role="dialog" aria-modal="true" aria-labelledby="leaveModalTitle">

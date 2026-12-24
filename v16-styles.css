@@ -471,6 +471,11 @@
     margin-bottom: 6px; border: 1px solid #e2e8f0;
   }
   .wallpaper-option strong { font-size: 11.5px; color: #14365d; }
+  #projectForm label, #projectForm input, #projectForm select { min-width: 0; }
+  #projectForm input, #projectForm select { min-height: 40px; }
+  #projectFormStatus:empty { display: none; }
+  #projectFormStatus { height: auto; color: #b45309; }
+  #projectForm .task-form-actions { justify-content: flex-end; }
 
   /* Sidebar Profile Switcher & Settings */
   .side-profile-btn {

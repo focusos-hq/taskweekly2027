@@ -245,9 +245,6 @@ function initDropdowns() {
   blankOwner.textContent = "— ยังไม่มอบหมาย —";
   taskOwner.appendChild(blankOwner);
 
-  const collabWrap = document.getElementById("taskCollaboratorsInput");
-  collabWrap.textContent = "";
-
   members.forEach((m) => {
     const o1 = document.createElement("option");
     o1.value = m.member_id;
@@ -255,15 +252,6 @@ function initDropdowns() {
     memFilter.appendChild(o1);
     const o2 = o1.cloneNode(true);
     taskOwner.appendChild(o2);
-
-    const lbl = document.createElement("label");
-    lbl.className = "collab-chip";
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.value = m.member_id;
-    lbl.appendChild(cb);
-    lbl.appendChild(document.createTextNode(" " + m.display_name));
-    collabWrap.appendChild(lbl);
   });
 }
 
@@ -1067,11 +1055,6 @@ function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", pr
   document.getElementById("taskDueDateInput").value = isEdit ? (task.due_date || "") : (presetDueDate || "");
   document.getElementById("taskDescInput").value = isEdit ? (task.description || "") : "";
 
-  const collabs = new Set(isEdit ? (task.collaborator_member_ids || []) : []);
-  document.querySelectorAll("#taskCollaboratorsInput input[type=checkbox]").forEach((cb) => {
-    cb.checked = collabs.has(cb.value);
-  });
-
   deleteTaskBtn.hidden = !isEdit;
   taskModal.hidden = false;
   document.getElementById("taskTitleInput").focus();
@@ -1091,13 +1074,11 @@ taskForm.addEventListener("submit", (e) => {
   e.preventDefault();
   if (state.saving) return;
   const taskId = document.getElementById("taskIdInput").value.trim();
-  const collaborators = Array.from(document.querySelectorAll("#taskCollaboratorsInput input:checked")).map((cb) => cb.value);
   const payload = {
     task_id: taskId,
     title: document.getElementById("taskTitleInput").value.trim(),
     project_id: document.getElementById("taskProjectInput").value,
     owner_member_id: document.getElementById("taskOwnerInput").value,
-    collaborator_member_ids: collaborators,
     status: document.getElementById("taskStatusInput").value,
     priority: document.getElementById("taskPriorityInput").value,
     due_date: document.getElementById("taskDueDateInput").value,

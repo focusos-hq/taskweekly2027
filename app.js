@@ -1354,7 +1354,6 @@ function renderCurrentView() {
       ? (task.owner_member_id || "")
       : (presetOwnerId || (state.activeMember ? state.activeMember.member_id : ""));
     document.getElementById("taskStatusInput").value = isEdit ? task.status : "not_started";
-    document.getElementById("taskPriorityInput").value = isEdit ? task.priority : "normal";
     document.getElementById("taskDueDateInput").value = isEdit ? (task.due_date || "") : (presetDueDate || "");
     document.getElementById("taskDescInput").value = isEdit ? (task.description || "") : "";
 
@@ -1382,7 +1381,6 @@ function renderCurrentView() {
       project_id: document.getElementById("taskProjectInput").value,
       owner_member_id: document.getElementById("taskOwnerInput").value,
       status: document.getElementById("taskStatusInput").value,
-      priority: document.getElementById("taskPriorityInput").value,
       due_date: document.getElementById("taskDueDateInput").value,
       description: document.getElementById("taskDescInput").value.trim()
     };

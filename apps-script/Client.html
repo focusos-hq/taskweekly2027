@@ -1022,7 +1022,14 @@ function renderProjectsGrid() {
     const small = document.createElement("small");
     small.className = "project-count";
     small.textContent = c.total ? `${c.total} งาน (เสร็จ ${c.done})` : "0 งาน · คลิกเพื่อดูหรือเพิ่มงาน";
-    card.append(strong, small);
+    const dates = state.projectEvents
+      .filter(e => e.project_id === project.project_id && e.event_type === "event" && e.status !== "cancelled" && e.start_date)
+      .sort((a,b) => a.start_date.localeCompare(b.start_date))
+      .map(e => formatThaiDateRange(e.start_date, e.end_date));
+    const eventLine = document.createElement("div");
+    eventLine.className = "project-event-date" + (dates.length ? "" : " is-empty");
+    eventLine.textContent = "วัน Event · " + (dates.length ? [...new Set(dates)].join(" / ") : "ยังไม่ระบุ");
+    card.append(strong, eventLine, small);
     card.addEventListener("click", () => {
       state.selectedProjectId = project.project_id;
       state.view = "projects";
@@ -1682,6 +1689,7 @@ function renderCurrentView() {
 
   document.getElementById("pageTitle").textContent = page.title;
   document.getElementById("sectionTitle").textContent = page.title;
+  document.getElementById("projectDashboardBtn").hidden = view !== "projects" || !projectById.has(state.selectedProjectId);
   document.getElementById("sectionEyebrow").textContent = page.eyebrow;
   document.getElementById("panelTitle").textContent = view === "weekly" && state.weeklyTab === "kanban" ? "Weekly Kanban" : page.title;
   document.getElementById("panelEyebrow").textContent = view === "weekly" && state.weeklyTab === "kanban" ? "WEEKLY KANBAN" : page.title.toUpperCase();
@@ -2326,6 +2334,11 @@ document.querySelectorAll("[data-week-tab]").forEach((btn) => {
   });
 });
 
+document.getElementById("projectDashboardBtn").addEventListener("click", () => {
+  document.getElementById("projectBackBtn").click();
+  document.getElementById("newProjectBtn").focus({preventScroll:true});
+  document.getElementById("sectionTitle").scrollIntoView({block:"start"});
+});
 document.getElementById("projectBackBtn").addEventListener("click", () => {
   state.selectedProjectId = "";
   renderCurrentView();

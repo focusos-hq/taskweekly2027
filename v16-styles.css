@@ -106,39 +106,52 @@
   }
   .wm-cell-add:hover { opacity: 1; border-color: #14b8a6; background: #f0fdfa; }
 
-  /* Inline Task Composer (FocusOS 4.0/4.1 style) */
+  /* Inline Task Composer Popover (FocusOS 4.0/4.1 style) */
+  .task-composer-overlay {
+    position: fixed; inset: 0; z-index: 900; background: rgba(15, 23, 42, .12);
+  }
   .task-composer {
-    margin-top: 6px; padding: 10px; border: 1px solid #bfdbfe; border-radius: 14px;
-    background: #fff; box-shadow: 0 6px 20px rgba(20, 54, 93, .08);
-    display: grid; gap: 8px;
+    position: fixed; z-index: 910; width: min(320px, calc(100vw - 24px));
+    padding: 12px; border: 1px solid #93c5fd; border-radius: 16px;
+    background: #fff; box-shadow: 0 16px 40px rgba(20, 54, 93, .22), 0 2px 8px rgba(15, 23, 42, .08);
+    display: grid; gap: 9px; box-sizing: border-box;
+  }
+  .task-composer-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11px; font-weight: 700; color: #14365d;
+  }
+  .task-composer-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px; background: #eff6ff; color: #2563eb; font-size: 10.5px;
   }
   .task-composer-input {
     width: 100%; box-sizing: border-box; resize: none;
-    padding: 8px 10px; border: 1.5px solid #22d3ee; border-radius: 10px;
-    background: #fff; color: #1f2a37; font: inherit; font-size: 12px; line-height: 1.35;
+    padding: 9px 11px; border: 1.5px solid #22d3ee; border-radius: 10px;
+    background: #fff; color: #1f2a37; font: inherit; font-size: 12.5px; line-height: 1.4;
     outline: none; box-shadow: 0 0 0 3px rgba(34, 211, 238, .16);
   }
-  .task-project-options { display: grid; gap: 4px; max-height: 150px; overflow-y: auto; }
+  .task-project-options { display: grid; gap: 4px; max-height: 184px; overflow-y: auto; padding-right: 2px; }
   .task-project-option {
     width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 9px;
-    background: #f8fafc; color: #14365d; font: inherit; font-size: 11.5px; font-weight: 700;
+    background: #f8fafc; color: #14365d; font: inherit; font-size: 12px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     cursor: pointer; transition: background .12s;
   }
   .task-project-option:hover, .task-project-option.is-active {
     background: #ecfeff; color: #0f172a; box-shadow: 0 1px 4px rgba(15, 23, 42, .06);
   }
-  .task-composer-help { font-size: 10.5px; color: #dc2626; font-weight: 600; }
-  .task-composer-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .task-composer-help { font-size: 11px; color: #dc2626; font-weight: 600; }
+  .task-composer-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
   .task-composer-cancel {
-    padding: 6px 12px; border: 1px solid #e2e8f0; border-radius: 9px;
-    background: #fff; color: #334155; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    padding: 7px 14px; border: 1px solid #cbd5e1; border-radius: 9px; white-space: nowrap;
+    background: #fff; color: #334155; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
   }
   .task-composer-cancel:hover { background: #f8fafc; }
   .task-composer-save {
-    padding: 6px 14px; border: 0; border-radius: 9px;
-    background: #22d3ee; color: #fff; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    padding: 7px 16px; border: 0; border-radius: 9px; white-space: nowrap;
+    background: #06b6d4; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
   }
-  .task-composer-save:hover { background: #06b6d4; }
+  .task-composer-save:hover { background: #0891b2; }
   .task-composer-save:disabled { opacity: .6; cursor: wait; }
 
   .wm-extra-box {

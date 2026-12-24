@@ -392,10 +392,6 @@ function renderWeeklyMatrix(list) {
       });
       td.appendChild(stack);
 
-      if (state.composer && state.composer.memberId === member.member_id && state.composer.dateIso === day.iso) {
-        td.appendChild(createInlineComposer(member.member_id, day.iso));
-      }
-
       const addBtn = document.createElement("button");
       addBtn.type = "button";
       addBtn.className = "wm-cell-add";
@@ -404,8 +400,17 @@ function renderWeeklyMatrix(list) {
       addBtn.textContent = "+";
       addBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        state.composer = { memberId: member.member_id, dateIso: day.iso, value: "", message: "" };
-        renderCurrentView();
+        const rect = td.getBoundingClientRect();
+        state.composer = {
+          memberId: member.member_id,
+          memberName: member.display_name,
+          dateIso: day.iso,
+          dayLabel: `${day.label} ${day.shortDate}`,
+          anchorRect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+          value: "",
+          message: ""
+        };
+        renderInlineComposerPopover();
       });
       td.appendChild(addBtn);
 
@@ -492,16 +497,56 @@ function parseProjectColonTask(rawText) {
   };
 }
 
+function closeInlineComposerPopover() {
+  state.composer = null;
+  const existing = document.getElementById("inlineComposerOverlay");
+  if (existing) existing.remove();
+}
+
+function renderInlineComposerPopover() {
+  const existing = document.getElementById("inlineComposerOverlay");
+  if (existing) existing.remove();
+  if (!state.composer) return;
+
+  const overlay = document.createElement("div");
+  overlay.id = "inlineComposerOverlay";
+  overlay.className = "task-composer-overlay";
+  overlay.addEventListener("click", () => {
+    if (!state.saving) closeInlineComposerPopover();
+  });
+
+  const composer = createInlineComposer(state.composer.memberId, state.composer.dateIso);
+  overlay.appendChild(composer);
+  document.body.appendChild(overlay);
+
+  const width = Math.min(320, window.innerWidth - 24);
+  const estHeight = 320;
+  const rect = state.composer.anchorRect || { left: window.innerWidth / 2 - width / 2, top: 140 };
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+  const top = Math.max(12, Math.min(rect.top, window.innerHeight - estHeight - 12));
+  composer.style.left = `${Math.round(left)}px`;
+  composer.style.top = `${Math.round(top)}px`;
+}
+
 function createInlineComposer(memberId, dateIso) {
   const composer = document.createElement("div");
   composer.className = "task-composer";
   composer.addEventListener("click", (e) => e.stopPropagation());
 
+  const head = document.createElement("div");
+  head.className = "task-composer-head";
+  const label = document.createElement("span");
+  label.textContent = "เพิ่มงานด่วน";
+  const badge = document.createElement("span");
+  badge.className = "task-composer-badge";
+  badge.textContent = [state.composer && state.composer.memberName, state.composer && state.composer.dayLabel].filter(Boolean).join(" · ");
+  head.append(label, badge);
+
   const input = document.createElement("textarea");
   input.className = "task-composer-input";
-  input.rows = 1;
+  input.rows = 2;
   input.autocomplete = "off";
-  input.placeholder = "พิมพ์ Project : Task...";
+  input.placeholder = "พิมพ์ Project : ชื่องาน...";
   input.value = (state.composer && state.composer.value) || "";
 
   const options = document.createElement("div");
@@ -552,8 +597,7 @@ function createInlineComposer(memberId, dateIso) {
   }
 
   function cancelComposer() {
-    state.composer = null;
-    renderCurrentView();
+    closeInlineComposerPopover();
   }
 
   function commitComposer() {
@@ -571,7 +615,7 @@ function createInlineComposer(memberId, dateIso) {
     google.script.run
       .withSuccessHandler((res) => {
         state.saving = false;
-        state.composer = null;
+        closeInlineComposerPopover();
         if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
         showToast(`เพิ่มงาน "${parsed.title}" แล้ว ✓`);
         renderCurrentView();
@@ -639,7 +683,7 @@ function createInlineComposer(memberId, dateIso) {
   saveBtn.addEventListener("click", commitComposer);
 
   actions.append(cancelBtn, saveBtn);
-  composer.append(input, options, help, actions);
+  composer.append(head, input, options, help, actions);
   renderOpts();
   setTimeout(() => {
     input.focus();

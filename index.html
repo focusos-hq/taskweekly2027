@@ -7,9 +7,9 @@
     <meta name="description" content="FocusOS Task Weekly 2027 — v16 interactive preview with sample data">
     <title>FocusOS · Task Weekly</title>
     <link rel="icon" type="image/png" href="assets/focusos-mark.png">
-    <link rel="stylesheet" href="styles.css?v=v16">
-    <link rel="stylesheet" href="v16-styles.css?v=v16">
-    <script src="app.js?v=v16" defer></script>
+    <link rel="stylesheet" href="styles.css?v=v17">
+    <link rel="stylesheet" href="v16-styles.css?v=v17">
+    <script src="app.js?v=v17" defer></script>
   </head>
   <body>
     <div class="app-frame" id="appFrame">
@@ -44,6 +44,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
             <span>Master Calendar</span>
           </button>
+          <button class="tab-button" type="button" data-view="production">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg>
+            <span>Production</span>
+          </button>
           <button class="tab-button" type="button" data-view="time-off">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m5 5-3 3-2-2"/></svg>
             <span>วันลา/วันหยุด</span>
@@ -75,7 +79,7 @@
               </div>
             </div>
             <div class="topbar-actions">
-              <span class="connection-badge"><span aria-hidden="true"></span>Sample v16 · ข้อมูลตัวอย่าง</span>
+              <span class="connection-badge"><span aria-hidden="true"></span>Sample v17 · ข้อมูลตัวอย่าง</span>
             </div>
           </div>
           <section class="greeting-card" id="greetingCard" aria-label="คำทักทาย">
@@ -190,6 +194,7 @@
               </div>
 
               <!-- Placeholder views (Timeline / Time-off) -->
+              <section id="opsView" hidden></section>
               <div id="placeholderView" class="empty-state" hidden>
                 <h4 id="placeholderTitle">กำลังพัฒนา</h4>
                 <p id="placeholderCopy">มุมมองนี้จะเชื่อมข้อมูลในขั้นตอนถัดไป</p>
@@ -218,7 +223,7 @@
           </section>
           <footer class="page-footer">
             <span>FocusOS Task Weekly</span>
-            <span>v16 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
+            <span>v17 Preview · Sample Data (ไม่เชื่อมต่อ Google Sheets)</span>
           </footer>
         </div>
       </main>
@@ -254,6 +259,11 @@
           <label>ชื่องาน *
             <input type="text" id="taskTitleInput" required maxlength="300" placeholder="เช่น ออกแบบ Banner โปรโมชัน">
           </label>
+          <label>Part (Production)<input id="taskPart" maxlength="80" placeholder="เช่น งานพิมพ์"></label>
+          <div class="form-row-2">
+            <label>จำนวน<input id="taskQty" type="number" min="0.000001" step="any"></label>
+            <label>หน่วย<input id="taskUnit" maxlength="80"></label>
+          </div>
           <div class="form-row-2">
             <label>โครงการ
               <select id="taskProjectInput"></select>

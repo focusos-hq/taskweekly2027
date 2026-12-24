@@ -23,7 +23,8 @@
     projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "โครงการและจำนวนงาน" },
     timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "รอเชื่อม Timeline" },
     calendar: { title: "Master Calendar", eyebrow: "OVERVIEW", badge: "ปฏิทินตามวันส่งงาน" },
-    "time-off": { title: "วันลา/วันหยุด", eyebrow: "OVERVIEW", badge: "รอเชื่อม Production / วันลา" },
+    production: {title:"Production", eyebrow:"OVERVIEW", badge:"งานตาม Part"},
+  "time-off": { title: "วันลา/วันหยุด", eyebrow: "OVERVIEW", badge: "วันลาและวันหยุด" },
     settings: { title: "Settings", eyebrow: "MANAGE", badge: "สมาชิกตัวอย่าง" }
   };
 
@@ -596,11 +597,14 @@
           card.addEventListener("click", () => openTaskModal(task));
           stack.appendChild(card);
         });
-        td.appendChild(stack);
-
-        if (state.composer && state.composer.memberId === member.member_id && state.composer.dateIso === day.iso) {
-          td.appendChild(createInlineComposer(member.member_id, day.iso));
-        }
+        availability.filter(x=>x.start<=day.iso && day.iso<=x.end &&
+        (x.status==="active" || (x.status==="approved" && x.member===member.member_id)))
+         .forEach(x=>{
+          const leave = x.status==="approved";
+          if (leave) td.classList.add("is-on-leave");
+          opsElement(td,"small",leave ? "ลาเต็มวัน" : x.name).className = leave ? "leave-mark" : "availability-mark";
+        });
+      td.appendChild(stack);
 
         const addBtn = document.createElement("button");
         addBtn.type = "button";
@@ -610,8 +614,17 @@
         addBtn.textContent = "+";
         addBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          state.composer = { memberId: member.member_id, dateIso: day.iso, value: "", message: "" };
-          renderCurrentView();
+          const rect = td.getBoundingClientRect();
+          state.composer = {
+            memberId: member.member_id,
+            memberName: member.display_name,
+            dateIso: day.iso,
+            dayLabel: `${day.label} ${day.shortDate}`,
+            anchorRect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+            value: "",
+            message: ""
+          };
+          renderInlineComposerPopover();
         });
         td.appendChild(addBtn);
 
@@ -705,6 +718,9 @@
     const due = payload.due_date || "";
     state.tasks.push({
       task_id: id,
+      part: payload.part,
+      qty: payload.qty,
+      unit: payload.unit,
       title: payload.title,
       project_id: payload.project_id || "",
       owner_member_id: payload.owner_member_id || "",
@@ -721,6 +737,9 @@
   function mockUpdateTask(payload) {
     const task = state.tasks.find((t) => t.task_id === payload.task_id);
     if (!task) return { ok: false };
+    if ("unit" in payload) task.unit=payload.unit;
+    if ("qty" in payload) task.qty=payload.qty;
+    if ("part" in payload) task.part=payload.part;
     if (Object.prototype.hasOwnProperty.call(payload, "title")) task.title = payload.title;
     if (Object.prototype.hasOwnProperty.call(payload, "project_id")) task.project_id = payload.project_id;
     if (Object.prototype.hasOwnProperty.call(payload, "owner_member_id")) task.owner_member_id = payload.owner_member_id;
@@ -742,16 +761,54 @@
     return { ok: true, task_id: taskId };
   }
 
+  function closeInlineComposerPopover() {
+    state.composer = null;
+    const existing = document.getElementById("inlineComposerOverlay");
+    if (existing) existing.remove();
+  }
+
+  function renderInlineComposerPopover() {
+    const existing = document.getElementById("inlineComposerOverlay");
+    if (existing) existing.remove();
+    if (!state.composer) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = "inlineComposerOverlay";
+    overlay.className = "task-composer-overlay";
+    overlay.addEventListener("click", closeInlineComposerPopover);
+
+    const composer = createInlineComposer(state.composer.memberId, state.composer.dateIso);
+    overlay.appendChild(composer);
+    document.body.appendChild(overlay);
+
+    const width = Math.min(320, window.innerWidth - 24);
+    const estHeight = 320;
+    const rect = state.composer.anchorRect || { left: window.innerWidth / 2 - width / 2, top: 140 };
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+    const top = Math.max(12, Math.min(rect.top, window.innerHeight - estHeight - 12));
+    composer.style.left = `${Math.round(left)}px`;
+    composer.style.top = `${Math.round(top)}px`;
+  }
+
   function createInlineComposer(memberId, dateIso) {
     const composer = document.createElement("div");
     composer.className = "task-composer";
     composer.addEventListener("click", (e) => e.stopPropagation());
 
+    const head = document.createElement("div");
+    head.className = "task-composer-head";
+    const label = document.createElement("span");
+    label.textContent = "เพิ่มงานด่วน";
+    const badge = document.createElement("span");
+    badge.className = "task-composer-badge";
+    badge.textContent = [state.composer && state.composer.memberName, state.composer && state.composer.dayLabel].filter(Boolean).join(" · ");
+    head.append(label, badge);
+
     const input = document.createElement("textarea");
     input.className = "task-composer-input";
-    input.rows = 1;
+    input.rows = 2;
     input.autocomplete = "off";
-    input.placeholder = "พิมพ์ Project : Task...";
+    input.placeholder = "พิมพ์ Project : ชื่องาน...";
     input.value = (state.composer && state.composer.value) || "";
 
     const options = document.createElement("div");
@@ -801,8 +858,7 @@
     }
 
     function cancelComposer() {
-      state.composer = null;
-      renderCurrentView();
+      closeInlineComposerPopover();
     }
 
     function commitComposer() {
@@ -823,7 +879,7 @@
         due_date: dateIso,
         scheduled_date: dateIso
       });
-      state.composer = null;
+      closeInlineComposerPopover();
       showToast(`เพิ่มงาน "${parsed.title}" แล้ว ✓ (โหมดตัวอย่าง)`);
       renderCurrentView();
     }
@@ -871,7 +927,7 @@
     saveBtn.addEventListener("click", commitComposer);
 
     actions.append(cancelBtn, saveBtn);
-    composer.append(input, options, help, actions);
+    composer.append(head, input, options, help, actions);
     renderOpts();
     setTimeout(() => {
       input.focus();
@@ -1132,6 +1188,8 @@
       num.className = "cal-date-num";
       num.textContent = String(day);
       cell.appendChild(num);
+    availability.filter(x=>x.start<=key && key<=x.end && ["active","approved"].includes(x.status))
+      .forEach(x=>opsElement(cell,"small",x.name || "ลา · "+(memberById.get(x.member)?.display_name || "สมาชิก")).className=x.status==="approved" ? "leave-mark" : "availability-mark");
 
       (byDate.get(key) || []).forEach((task) => {
         const pill = document.createElement("button");
@@ -1146,7 +1204,92 @@
     }
   }
 
-  function renderCurrentView() {
+  let availability = [];
+let selectedPart = "";
+function opsElement(parent, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+function renderOps(view) {
+  const box = document.getElementById("opsView");
+  box.hidden = false;
+  box.replaceChildren();
+  if (view === "production") {
+    const tasks = state.tasks.filter(t=>t.part);
+    const filter = opsElement(box,"select","");
+    filter.setAttribute("aria-label","Part");
+    filter.add(new Option("ทุก Part",""));
+    for (const part of new Set(tasks.map(t=>t.part))) filter.add(new Option(part,part));
+    filter.value = selectedPart;
+    selectedPart = filter.value;
+    filter.onchange = ()=>{ selectedPart=filter.value; renderOps(view); };
+    opsElement(box,"button","＋ เพิ่มงาน").onclick = ()=>openTaskModal();
+    if (!tasks.length) opsElement(box,"p","ระบุ Part ในฟอร์มงานเพื่อรวมงานจากทุกโครงการที่นี่");
+    tasks.filter(t=>!selectedPart || t.part===selectedPart)
+      .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999")).forEach(t=>{
+        const row = opsElement(box,"div","");
+        opsElement(row,"strong",t.part);
+        opsElement(row,"button",t.title).onclick=()=>openTaskModal(t);
+        opsElement(row,"span",projectById.get(t.project_id)?.project_name || "ไม่มีโครงการ");
+        opsElement(row,"span",[t.qty,t.unit].join(" "));
+        opsElement(row,"span",t.due_date || "ไม่มีกำหนด");
+        opsElement(row,"span",STATUS_META[t.status]?.label || t.status);
+      });
+    return;
+  }
+  const member = viewer.authMode==="member" ? memberById.get(viewer.defaultMemberId) : state.activeMember;
+  const owner = true;
+  const form = opsElement(box,"form","");
+  form.innerHTML = '<select name="kind" aria-label="ประเภทลา"><option value="vacation">พักร้อน</option><option value="personal">ลากิจ</option><option value="sick">ลาป่วย</option><option value="other">อื่น ๆ</option></select><label>จาก <input type="date" name="start" required></label><label>ถึง <input type="date" name="end" required></label><button>บันทึกวันลาเต็มวัน</button>';
+  form.prepend(document.createTextNode(member?.display_name || "เลือกโปรไฟล์ก่อนลา"));
+  form.elements.start.value = form.elements.end.value = getBangkokTodayIso();
+  form.elements.start.onchange=()=>{if(form.elements.end.value<form.elements.start.value) form.elements.end.value=form.elements.start.value;};
+  const msg = opsElement(box,"p","");
+  msg.role="status";
+  function save(data) {
+    const buttons = box.querySelectorAll("button");
+    buttons.forEach(b=>b.disabled=true);
+    function fail(e){msg.textContent=e.message;buttons.forEach(b=>b.disabled=false);}
+    function done(rows){
+      availability=rows;
+      renderCurrentView();
+      if(state.view==="time-off") box.querySelector("p").textContent=data.id?"อัปเดตแล้ว":"บันทึกแล้ว · แสดงในปฏิทินรวมและ Task Weekly";
+    }
+    if(data.id) availability.find(x=>x.id===data.id).status=data.status;
+    else {
+      if(availability.some(x=>x.member===data.member && x.status==="approved" && x.start<=data.end && x.end>=data.start))
+        return fail(new Error("ช่วงวันลาซ้ำ"));
+      availability.push({...data,id:String(Date.now()),status:"approved"});
+    }
+    done(availability);
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!member) return msg.textContent="กรุณาเลือกโปรไฟล์";
+    const data=Object.fromEntries(new FormData(form));
+    if(data.start>data.end) return msg.textContent="กรุณาตรวจสอบวันที่";
+    save({...data,member:member.member_id});
+  };
+  for(const holiday of [false,true]){
+    opsElement(box,"h3",holiday?"วันหยุด":"รายการลา");
+    const rows=availability.filter(x=>Boolean(x.name)===holiday).sort((a,b)=>a.start.localeCompare(b.start));
+    if(!rows.length) opsElement(box,"p","ยังไม่มีรายการที่แสดงได้");
+    rows.forEach(x=>{
+      const row=opsElement(box,"div","");
+      opsElement(row,"span",x.start===x.end?x.start:x.start+" – "+x.end);
+      opsElement(row,"strong",x.name || members.find(m=>m.member_id===x.member)?.display_name || "สมาชิก");
+      opsElement(row,"span",({active:"วันหยุด",approved:"บันทึกแล้ว",pending:holiday?"รอยืนยัน":"รออนุมัติ",rejected:"ไม่อนุมัติ",cancelled:"ยกเลิกแล้ว"})[x.status] || x.status);
+      if(owner && !holiday) for(const status of x.status==="pending"?["approved","rejected"]:x.status==="approved"?["cancelled"]:[]){
+        const label={approved:"อนุมัติ",rejected:"ปฏิเสธ",cancelled:"ยกเลิกวันลา"}[status];
+        opsElement(row,"button",label).onclick=()=>{if(confirm(label+" "+x.start+"?"))save({id:x.id,status});};
+      }
+    });
+  }
+}
+
+function renderCurrentView() {
     const view = state.view;
     const page = pages[view];
     if (!page) return;
@@ -1175,14 +1318,15 @@
     const showFilters = view === "weekly" || view === "my-tasks" || view === "calendar";
     document.getElementById("filterBar").hidden = !showFilters;
     document.getElementById("memberFilter").hidden = view === "my-tasks";
-    document.getElementById("metricsBar").hidden = view === "settings" || view === "timeline" || view === "time-off";
+    document.getElementById("metricsBar").hidden = view === "settings" || view === "timeline" || view === "time-off" || view === "production";
 
     document.getElementById("weeklyMatrixView").hidden = true;
     document.getElementById("taskListView").hidden = true;
     document.getElementById("kanbanView").hidden = true;
     document.getElementById("projectsView").hidden = true;
     document.getElementById("calendarView").hidden = true;
-    document.getElementById("placeholderView").hidden = true;
+    document.getElementById("opsView").hidden = true;
+  document.getElementById("placeholderView").hidden = true;
     document.getElementById("settingsPanel").hidden = true;
 
     const filtered = getFilteredTasks();
@@ -1206,7 +1350,9 @@
     } else if (view === "calendar") {
       document.getElementById("calendarView").hidden = false;
       renderCalendar(filtered);
-    } else if (view === "settings") {
+    } else if (view === "production" || view === "time-off") {
+    renderOps(view);
+  } else if (view === "settings") {
       document.getElementById("settingsPanel").hidden = false;
     } else {
       document.getElementById("placeholderView").hidden = false;
@@ -1228,6 +1374,9 @@
     document.getElementById("taskModalTitle").textContent = isEdit ? "แก้ไขงาน" : "สร้างงานใหม่";
     document.getElementById("taskIdInput").value = isEdit ? task.task_id : "";
     document.getElementById("taskTitleInput").value = isEdit ? task.title : "";
+    document.getElementById("taskUnit").value = task?.unit || "";
+    document.getElementById("taskQty").value = task?.qty || "";
+    document.getElementById("taskPart").value = task?.part || "";
     document.getElementById("taskProjectInput").value = isEdit ? (task.project_id || "") : (presetProjectId || document.getElementById("projectFilter").value || "");
     document.getElementById("taskOwnerInput").value = isEdit
       ? (task.owner_member_id || "")
@@ -1262,7 +1411,10 @@
     const collaborators = Array.from(document.querySelectorAll("#taskCollaboratorsInput input:checked")).map((cb) => cb.value);
     const payload = {
       task_id: taskId,
-      title: document.getElementById("taskTitleInput").value.trim(),
+      part: document.getElementById("taskPart").value.trim(),
+    qty: document.getElementById("taskQty").value.trim(),
+    unit: document.getElementById("taskUnit").value.trim(),
+    title: document.getElementById("taskTitleInput").value.trim(),
       project_id: document.getElementById("taskProjectInput").value,
       owner_member_id: document.getElementById("taskOwnerInput").value,
       collaborator_member_ids: collaborators,

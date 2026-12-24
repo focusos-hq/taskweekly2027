@@ -89,10 +89,18 @@
 
   .wm-cell-tasks { display: grid; gap: 5px; }
   .wm-task-card {
-    width: 100%; text-align: left; cursor: pointer; font: inherit;
+    width: 100%; box-sizing: border-box; overflow: hidden; text-align: left; cursor: grab; font: inherit;
     padding: 6px 8px; border: 1px solid #e2e8f0; border-left: 3px solid #4f7df3;
     border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(15,23,42,.05);
-    transition: border-color .12s, transform .12s;
+    transition: border-color .12s, transform .12s, opacity .12s;
+  }
+  .wm-task-card:active { cursor: grabbing; }
+  .wm-task-card.is-dragging, .kanban-card.is-dragging { opacity: .45; transform: scale(.98); }
+  .wm-day-cell.is-drop-target {
+    background: #dbeafe !important; box-shadow: inset 0 0 0 2px #3b82f6;
+  }
+  .kanban-col.is-drop-target {
+    background: #eff6ff; border-color: #3b82f6; box-shadow: inset 0 0 0 1.5px #3b82f6;
   }
   .wm-task-card:hover { border-color: #93c5fd; transform: translateY(-1px); }
   .wm-task-card.is-done { opacity: .72; }

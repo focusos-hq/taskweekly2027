@@ -19,9 +19,9 @@ const PRIORITY_META = {
 const pages = {
   weekly: { title: "Task Weekly", eyebrow: "WORKSPACE", badge: "Tasks · ซิงก์ Google Sheets" },
   "my-tasks": { title: "My Tasks", eyebrow: "WORKSPACE", badge: "งานของโปรไฟล์ที่เลือก" },
-  projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "โครงการและจำนวนงาน" },
-  production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุกโครงการ" },
-  timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "Gantt Chart แยกตามโครงการ" },
+  projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "Project และจำนวนงาน" },
+  production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุก Project" },
+  timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "Gantt Chart แยกตาม Project" },
   calendar: { title: "Master Calendar", eyebrow: "OVERVIEW", badge: "ปฏิทินตามวันส่งงาน" },
   "time-off": { title: "วันลา/วันหยุด", eyebrow: "OVERVIEW", badge: "วันลาทีมและวันหยุดบริษัท 2570" },
   settings: { title: "Settings", eyebrow: "MANAGE", badge: "สมาชิกและสิทธิ์" }
@@ -239,7 +239,7 @@ function initDropdowns() {
   projFilter.textContent = "";
   const allProjOpt = document.createElement("option");
   allProjOpt.value = "";
-  allProjOpt.textContent = "ทุกโครงการ";
+  allProjOpt.textContent = "ทุก Project";
   projFilter.appendChild(allProjOpt);
 
   const taskProj = document.getElementById("taskProjectInput");
@@ -247,7 +247,7 @@ function initDropdowns() {
   taskProj.textContent = "";
   const blankProj = document.createElement("option");
   blankProj.value = "";
-  blankProj.textContent = "— ไม่ระบุโครงการ —";
+  blankProj.textContent = "— ไม่ระบุ Project —";
   taskProj.appendChild(blankProj);
   if (eventProj) eventProj.textContent = "";
 
@@ -898,7 +898,7 @@ function renderProjectsGrid() {
   const visible = state.showArchivedProjects ? projects : activeProjects;
 
   document.getElementById("archivedCountLabel").textContent = String(archivedProjects.length);
-  document.getElementById("projectMessage").textContent = `${activeProjects.length} โครงการที่ใช้งาน` + (archivedProjects.length ? ` · Archive ${archivedProjects.length}` : "");
+  document.getElementById("projectMessage").textContent = `${activeProjects.length} Project ที่ใช้งาน` + (archivedProjects.length ? ` · Archive ${archivedProjects.length}` : "");
 
   const counts = new Map();
   state.tasks.forEach((t) => {
@@ -962,7 +962,7 @@ function renderProjectDetail() {
   renderTaskListInto(
     document.getElementById("projectDetailTaskList"),
     projectTasks,
-    'ยังไม่มีงานในโครงการนี้ กดปุ่ม "+ เพิ่มงานในโครงการนี้" ด้านบนเพื่อสร้างงานได้เลย'
+    'ยังไม่มีงานใน Project นี้ กดปุ่ม "+ เพิ่มงานใน Project นี้" ด้านบนเพื่อสร้างงานได้เลย'
   );
 }
 
@@ -1666,14 +1666,51 @@ const projectModal = document.getElementById("projectModal");
 const projectForm = document.getElementById("projectForm");
 const projectFormStatus = document.getElementById("projectFormStatus");
 
+const projectStages = ["setup","event","teardown"];
+function fillProjectFields(p) {
+  document.getElementById("projectFormStatus").textContent = "";
+  document.getElementById("projectClient").value = p?.client_name || "";
+  document.getElementById("projectVenue").value = p?.venue || "";
+  const owner = document.getElementById("projectOwner");
+  owner.replaceChildren(new Option("เลือกผู้รับผิดชอบ",""));
+  members.forEach(m => owner.add(new Option(m.display_name,m.member_id)));
+  if (p?.owner_member_id && !members.some(m=>m.member_id===p.owner_member_id))
+    owner.add(new Option("ผู้รับผิดชอบเดิม (ไม่อยู่ในทีม)",p.owner_member_id));
+  owner.value = p?.owner_member_id || "";
+  for (const key of projectStages) {
+    const field = document.getElementById("project-"+key);
+    const events = (state.projectEvents || []).filter(e=>e.project_id===p?.project_id && e.event_type===key);
+    field.value = p?.dates?.[key] || events[0]?.start_date || "";
+    field.disabled = events.length>1 || events.some(e=>e.end_date && e.end_date!==e.start_date);
+    if(field.disabled) document.getElementById("projectFormStatus").textContent="วันที่มีหลายรายการหรือหลายวัน ให้แก้ไขใน Timeline";
+  }
+}
+function readProjectFields() {
+  const dates = {};
+  let previous = "";
+  for(const key of projectStages) {
+    const field = document.getElementById("project-"+key);
+    if(field.disabled) continue;
+    if(field.value && field.value<previous) {
+      document.getElementById("projectFormStatus").textContent="กรุณาเรียงวัน Setup → Event → รื้อถอน";
+      field.focus();
+      return null;
+    }
+    dates[key]=field.value;
+    if(field.value) previous=field.value;
+  }
+  return {dates,client_name:document.getElementById("projectClient").value.trim(),
+    venue:document.getElementById("projectVenue").value.trim(),owner_member_id:document.getElementById("projectOwner").value};
+}
+
 function openProjectModal(proj = null) {
   projectFormStatus.textContent = "";
   const isEdit = Boolean(proj && proj.project_id);
   document.getElementById("projectModalEyebrow").textContent = isEdit ? `EDIT PROJECT · ${proj.project_id}` : "NEW PROJECT";
-  document.getElementById("projectModalTitle").textContent = isEdit ? "แก้ไขโครงการ" : "เพิ่มโครงการใหม่";
+  document.getElementById("projectModalTitle").textContent = isEdit ? "แก้ไข Project" : "เพิ่ม Project ใหม่";
   document.getElementById("projectIdInput").value = isEdit ? proj.project_id : "";
   document.getElementById("projectNameInput").value = isEdit ? proj.project_name : "";
-  document.getElementById("projectDescInput").value = isEdit ? (proj.description || "") : "";
+  fillProjectFields(proj);
   projectModal.hidden = false;
   document.getElementById("projectNameInput").focus();
 }
@@ -1702,15 +1739,15 @@ document.getElementById("projectArchiveBtn").addEventListener("click", () => {
   if (!proj || state.saving) return;
   const nextStatus = proj.status === "archived" ? "active" : "archived";
   const label = nextStatus === "archived" ? "เก็บเข้า Archive (งานเดิมยังคงอยู่)" : "นำกลับจาก Archive";
-  if (!confirm(`ยืนยัน${label} โครงการ "${proj.project_name}"?`)) return;
+  if (!confirm(`ยืนยัน${label} Project "${proj.project_name}"?`)) return;
   state.saving = true;
-  showToast("กำลังอัปเดตสถานะโครงการ...");
+  showToast("กำลังอัปเดตสถานะ Project...");
   google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
       if (res && Array.isArray(res.projects)) projects = res.projects;
       rebuildLookups();
-      showToast(nextStatus === "archived" ? "เก็บโครงการเข้า Archive แล้ว ✓" : "นำโครงการกลับจาก Archive แล้ว ✓");
+      showToast(nextStatus === "archived" ? "เก็บ Project เข้า Archive แล้ว ✓" : "นำ Project กลับจาก Archive แล้ว ✓");
       renderCurrentView();
     })
     .withFailureHandler((err) => {
@@ -1724,10 +1761,10 @@ document.getElementById("projectDeleteBtn").addEventListener("click", () => {
   const proj = projectById.get(state.selectedProjectId);
   if (!proj || state.saving) return;
   const taskCount = state.tasks.filter((t) => t.project_id === proj.project_id).length;
-  const msg = `ยืนยันลบโครงการ "${proj.project_name}" แบบถาวร?\n\nผลกระทบที่จะเกิดขึ้น:\n• ลบโครงการนี้ออกจากฐานข้อมูล\n• ลบงานทั้งหมดในโครงการนี้: ${taskCount} งาน พร้อมข้อมูลผู้รับผิดชอบ\n\n(หากต้องการเก็บงานไว้ แนะนำให้ใช้ "เก็บเข้า Archive" แทน)`;
+  const msg = `ยืนยันลบ Project "${proj.project_name}" แบบถาวร?\n\nผลกระทบที่จะเกิดขึ้น:\n• ลบ Project นี้ออกจากฐานข้อมูล\n• ลบงานทั้งหมดใน Project นี้: ${taskCount} งาน พร้อมข้อมูลผู้รับผิดชอบ\n\n(หากต้องการเก็บงานไว้ แนะนำให้ใช้ "เก็บเข้า Archive" แทน)`;
   if (!confirm(msg)) return;
   state.saving = true;
-  showToast("กำลังลบโครงการ...");
+  showToast("กำลังลบ Project...");
   google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
@@ -1735,12 +1772,12 @@ document.getElementById("projectDeleteBtn").addEventListener("click", () => {
       if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
       state.selectedProjectId = "";
       rebuildLookups();
-      showToast(`ลบโครงการ "${proj.project_name}" แล้ว (ลบงาน ${res.deleted_tasks_count || 0} งาน)`);
+      showToast(`ลบ Project "${proj.project_name}" แล้ว (ลบงาน ${res.deleted_tasks_count || 0} งาน)`);
       renderCurrentView();
     })
     .withFailureHandler((err) => {
       state.saving = false;
-      showToast("ลบโครงการไม่สำเร็จ: " + (err && err.message ? err.message : err), true);
+      showToast("ลบ Project ไม่สำเร็จ: " + (err && err.message ? err.message : err), true);
     })
     .apiDeleteProject(proj.project_id);
 });
@@ -1749,26 +1786,29 @@ projectForm.addEventListener("submit", (e) => {
   e.preventDefault();
   if (state.saving) return;
   const projectId = document.getElementById("projectIdInput").value.trim();
+  const fields = readProjectFields();
+  if (!fields) return;
   const payload = {
     project_id: projectId,
     project_name: document.getElementById("projectNameInput").value.trim(),
-    description: document.getElementById("projectDescInput").value.trim()
+    ...fields
   };
   if (!payload.project_name) {
-    projectFormStatus.textContent = "กรุณาระบุชื่อโครงการ";
+    projectFormStatus.textContent = "กรุณาระบุชื่อ Project";
     return;
   }
   state.saving = true;
   document.getElementById("saveProjectBtn").disabled = true;
-  projectFormStatus.textContent = "กำลังบันทึกโครงการ...";
+  projectFormStatus.textContent = "กำลังบันทึก Project...";
   const runner = google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
       document.getElementById("saveProjectBtn").disabled = false;
       if (res && Array.isArray(res.projects)) projects = res.projects;
+      if (res && Array.isArray(res.projectEvents)) state.projectEvents = res.projectEvents;
       rebuildLookups();
       projectModal.hidden = true;
-      showToast(projectId ? "อัปเดตโครงการแล้ว ✓" : "เพิ่มโครงการใหม่แล้ว ✓");
+      showToast(projectId ? "อัปเดต Project แล้ว ✓" : "เพิ่ม Project ใหม่แล้ว ✓");
       renderCurrentView();
     })
     .withFailureHandler((err) => {

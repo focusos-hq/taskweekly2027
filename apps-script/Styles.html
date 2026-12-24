@@ -528,4 +528,9 @@
     .form-row-2, .form-row-3 { grid-template-columns: 1fr; }
     .project-grid, .member-grid { grid-template-columns: 1fr; }
   }
+  #projectForm label, #projectForm input, #projectForm select { min-width:0; }
+  #projectForm input, #projectForm select { min-height:40px; }
+  #projectFormStatus:empty { display:none; }
+  #projectFormStatus {height:auto;color:#b45309;}
+  #projectForm .task-form-actions {justify-content:flex-end;}
 </style>

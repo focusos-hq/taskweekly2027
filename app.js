@@ -20,8 +20,8 @@
   const pages = {
     weekly: { title: "Task Weekly", eyebrow: "WORKSPACE", badge: "Sample · ข้อมูลตัวอย่าง" },
     "my-tasks": { title: "My Tasks", eyebrow: "WORKSPACE", badge: "งานของโปรไฟล์ตัวอย่าง" },
-    projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "โครงการและจำนวนงาน" },
-    production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุกโครงการ" },
+    projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "Project และจำนวนงาน" },
+    production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุก Project" },
     timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "รอเชื่อม Timeline" },
     calendar: { title: "Master Calendar", eyebrow: "OVERVIEW", badge: "ปฏิทินตามวันส่งงาน" },
     production: {title:"Production", eyebrow:"OVERVIEW", badge:"งานผลิต"},
@@ -318,7 +318,7 @@
   }
 
   function renderStaticGrids() {
-    document.getElementById("projectMessage").textContent = `${projects.length} โครงการตัวอย่าง`;
+    document.getElementById("projectMessage").textContent = `${projects.length} Project ตัวอย่าง`;
     const projectGrid = document.getElementById("projectGrid");
     projectGrid.textContent = "";
     projects.forEach((project) => {
@@ -453,7 +453,7 @@
     taskProj.textContent = "";
     const blankProj = document.createElement("option");
     blankProj.value = "";
-    blankProj.textContent = "— ไม่ระบุโครงการ —";
+    blankProj.textContent = "— ไม่ระบุ Project —";
     taskProj.appendChild(blankProj);
 
     projects.forEach((p) => {
@@ -1090,7 +1090,7 @@
     renderTaskListInto(
       document.getElementById("projectDetailTaskList"),
       projectTasks,
-      'ยังไม่มีงานในโครงการนี้ กดปุ่ม "+ เพิ่มงานในโครงการนี้" ด้านบนเพื่อสร้างงานได้เลย'
+      'ยังไม่มีงานใน Project นี้ กดปุ่ม "+ เพิ่มงานใน Project นี้" ด้านบนเพื่อสร้างงานได้เลย'
     );
   }
 
@@ -1242,12 +1242,12 @@ function renderOps(view) {
   if (view === "production") {
     const tasks = state.tasks.filter(t=>t.task_kind==="production");
     opsElement(box,"button","＋ เพิ่มงาน Production").onclick = ()=>openTaskModal();
-    if (!tasks.length) opsElement(box,"p","เพิ่มงานจากหน้านี้เพื่อรวมงานผลิตจากทุกโครงการ");
+    if (!tasks.length) opsElement(box,"p","เพิ่มงานจากหน้านี้เพื่อรวมงานผลิตจากทุก Project");
     tasks
       .sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999")).forEach(t=>{
         const row = opsElement(box,"div","");
         opsElement(row,"button",t.title).onclick=()=>openTaskModal(t);
-        opsElement(row,"span",projectById.get(t.project_id)?.project_name || "ไม่มีโครงการ");
+        opsElement(row,"span",projectById.get(t.project_id)?.project_name || "ไม่มี Project");
         opsElement(row,"span",t.due_date || "ไม่มีกำหนด");
         opsElement(row,"span",STATUS_META[t.status]?.label || t.status);
       });
@@ -1492,12 +1492,50 @@ function renderCurrentView() {
   const projModal = document.getElementById("projectModal");
   const projForm = document.getElementById("projectForm");
   let demoProjCounter = projects.length + 1;
-  function openProjectModal(proj = null) {
+  const projectStages = ["setup","event","teardown"];
+function fillProjectFields(p) {
+  document.getElementById("projectFormStatus").textContent = "";
+  document.getElementById("projectClient").value = p?.client_name || "";
+  document.getElementById("projectVenue").value = p?.venue || "";
+  const owner = document.getElementById("projectOwner");
+  owner.replaceChildren(new Option("เลือกผู้รับผิดชอบ",""));
+  members.forEach(m => owner.add(new Option(m.display_name,m.member_id)));
+  if (p?.owner_member_id && !members.some(m=>m.member_id===p.owner_member_id))
+    owner.add(new Option("ผู้รับผิดชอบเดิม (ไม่อยู่ในทีม)",p.owner_member_id));
+  owner.value = p?.owner_member_id || "";
+  for (const key of projectStages) {
+    const field = document.getElementById("project-"+key);
+    const events = (state.projectEvents || []).filter(e=>e.project_id===p?.project_id && e.event_type===key);
+    field.value = p?.dates?.[key] || events[0]?.start_date || "";
+    field.disabled = events.length>1 || events.some(e=>e.end_date && e.end_date!==e.start_date);
+    if(field.disabled) document.getElementById("projectFormStatus").textContent="วันที่มีหลายรายการหรือหลายวัน ให้แก้ไขใน Timeline";
+  }
+}
+function readProjectFields() {
+  const dates = {};
+  let previous = "";
+  for(const key of projectStages) {
+    const field = document.getElementById("project-"+key);
+    if(field.disabled) continue;
+    if(field.value && field.value<previous) {
+      document.getElementById("projectFormStatus").textContent="กรุณาเรียงวัน Setup → Event → รื้อถอน";
+      field.focus();
+      return null;
+    }
+    dates[key]=field.value;
+    if(field.value) previous=field.value;
+  }
+  return {dates,client_name:document.getElementById("projectClient").value.trim(),
+    venue:document.getElementById("projectVenue").value.trim(),owner_member_id:document.getElementById("projectOwner").value};
+}
+
+function openProjectModal(proj = null) {
     const isEdit = Boolean(proj && proj.project_id);
-    document.getElementById("projectModalTitle").textContent = isEdit ? "แก้ไขโครงการ" : "เพิ่มโครงการใหม่";
+    document.getElementById("projectModalTitle").textContent = isEdit ? "แก้ไข Project" : "เพิ่ม Project ใหม่";
     document.getElementById("projectIdInput").value = isEdit ? proj.project_id : "";
     document.getElementById("projectNameInput").value = isEdit ? proj.project_name : "";
-    document.getElementById("projectDescInput").value = isEdit ? (proj.description || "") : "";
+    fillProjectFields(proj);
+    document.getElementById("projectModalEyebrow").textContent=isEdit?"EDIT PROJECT":"NEW PROJECT";
     projModal.hidden = false;
   }
   document.getElementById("newProjectBtn").addEventListener("click", () => openProjectModal(null));
@@ -1512,22 +1550,23 @@ function renderCurrentView() {
   document.getElementById("projectDeleteBtn").addEventListener("click", () => {
     const p = projectById.get(state.selectedProjectId); if (!p) return;
     const cnt = state.tasks.filter((t) => t.project_id === p.project_id).length;
-    if (!confirm(`ยืนยันลบโครงการ "${p.project_name}" พร้อมงาน ${cnt} งาน? (โหมดตัวอย่าง)`)) return;
+    if (!confirm(`ยืนยันลบ Project "${p.project_name}" พร้อมงาน ${cnt} งาน? (โหมดตัวอย่าง)`)) return;
     projects = projects.filter((x) => x.project_id !== p.project_id);
     state.tasks = state.tasks.filter((t) => t.project_id !== p.project_id);
     state.selectedProjectId = ""; rebuildLookups(); renderCurrentView();
-    showToast(`ลบโครงการ "${p.project_name}" แล้ว (โหมดตัวอย่าง)`);
+    showToast(`ลบ Project "${p.project_name}" แล้ว (โหมดตัวอย่าง)`);
   });
   projForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const id = document.getElementById("projectIdInput").value.trim();
     const name = document.getElementById("projectNameInput").value.trim();
-    const desc = document.getElementById("projectDescInput").value.trim();
+    const fields = readProjectFields();
+    if(!fields) return;
     if (!name) return;
-    if (id && projectById.has(id)) { const p = projectById.get(id); p.project_name = name; p.description = desc; }
-    else { projects.push({ project_id: `PRJ-DEMO-${demoProjCounter++}`, project_name: name, description: desc, status: "active" }); }
+    if (id && projectById.has(id)) { const p = projectById.get(id); p.project_name = name; Object.assign(p,fields); }
+    else { projects.push({ project_id: `PRJ-DEMO-${demoProjCounter++}`, project_name: name, ...fields, status: "active" }); }
     projModal.hidden = true; rebuildLookups(); renderCurrentView();
-    showToast("บันทึกโครงการแล้ว ✓ (โหมดตัวอย่าง)");
+    showToast("บันทึก Project แล้ว ✓ (โหมดตัวอย่าง)");
   });
   document.getElementById("newProductionTaskBtn").addEventListener("click", () => openTaskModal(null, "", "", "", "production"));
 

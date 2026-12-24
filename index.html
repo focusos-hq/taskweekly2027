@@ -7,9 +7,9 @@
     <meta name="description" content="FocusOS Task Weekly 2027 — v16 interactive preview with sample data">
     <title>FocusOS · Task Weekly</title>
     <link rel="icon" type="image/png" href="assets/focusos-mark.png">
-    <link rel="stylesheet" href="styles.css?v=v26">
-    <link rel="stylesheet" href="v16-styles.css?v=v26">
-    <script src="app.js?v=v26" defer></script>
+    <link rel="stylesheet" href="styles.css?v=v27">
+    <link rel="stylesheet" href="v16-styles.css?v=v27">
+    <script src="app.js?v=v27" defer></script>
   </head>
   <body>
     <div class="app-frame" id="appFrame">
@@ -136,8 +136,8 @@
             <div class="project-content">
               <div class="filter-bar" id="filterBar">
                 <input type="search" id="searchInput" placeholder="ค้นหาชื่องาน..." aria-label="ค้นหาชื่องาน">
-                <select id="projectFilter" aria-label="กรองตามโครงการ">
-                  <option value="">ทุกโครงการ</option>
+                <select id="projectFilter" aria-label="กรองตาม Project">
+                  <option value="">ทุก Project</option>
                 </select>
                 <select id="memberFilter" aria-label="กรองตามผู้รับผิดชอบ">
                   <option value="">ทุกทีม</option>
@@ -173,7 +173,7 @@
                         <input type="checkbox" id="showArchivedProjectsToggle">
                         <span>แสดง Archive (<span id="archivedCountLabel">0</span>)</span>
                       </label>
-                      <button type="button" class="primary-button" id="newProjectBtn">+ เพิ่มโครงการ</button>
+                      <button type="button" class="primary-button" id="newProjectBtn">+ เพิ่ม Project</button>
                     </div>
                   </div>
                   <div class="project-grid" id="projectGrid"></div>
@@ -181,7 +181,7 @@
                 <div id="projectDetailWrap" hidden>
                   <div class="project-detail-bar">
                     <div class="project-detail-left">
-                      <button type="button" class="secondary-button" id="projectBackBtn">← กลับไปรวมโครงการ</button>
+                      <button type="button" class="secondary-button" id="projectBackBtn">← กลับไปรวม Project</button>
                       <div>
                         <h4 id="projectDetailTitle"></h4>
                         <small id="projectDetailMeta"></small>
@@ -189,10 +189,10 @@
                       </div>
                     </div>
                     <div class="project-detail-actions">
-                      <button type="button" class="secondary-button" id="projectEditBtn">แก้ไขโครงการ</button>
+                      <button type="button" class="secondary-button" id="projectEditBtn">แก้ไข Project</button>
                       <button type="button" class="secondary-button" id="projectArchiveBtn">เก็บเข้า Archive</button>
-                      <button type="button" class="delete-button" id="projectDeleteBtn">ลบโครงการ</button>
-                      <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานในโครงการนี้</button>
+                      <button type="button" class="delete-button" id="projectDeleteBtn">ลบ Project</button>
+                      <button type="button" class="primary-button" id="projectAddTaskBtn">+ เพิ่มงานใน Project นี้</button>
                     </div>
                   </div>
                   <div id="projectDetailTaskList"></div>
@@ -204,7 +204,7 @@
                 <div class="production-head">
                   <div>
                     <h4>งาน Production ตัวอย่าง (<span id="productionCountLabel">0</span> งาน)</h4>
-                    <small>รวมงานผลิต (task_kind = production) จากทุกโครงการ • แสดง Task, Project, Owner, Status และ Due Date</small>
+                    <small>รวมงานผลิต (task_kind = production) จากทุก Project • แสดง Task, Project, Owner, Status และ Due Date</small>
                   </div>
                   <button type="button" class="primary-button" id="newProductionTaskBtn">+ เพิ่มงาน Production</button>
                 </div>
@@ -363,23 +363,36 @@
         <div class="profile-modal-head">
           <div>
             <div class="eyebrow" id="projectModalEyebrow">NEW PROJECT</div>
-            <h3 id="projectModalTitle">เพิ่มโครงการใหม่</h3>
+            <h3 id="projectModalTitle">เพิ่ม Project ใหม่</h3>
           </div>
           <button type="button" class="modal-close-btn" id="projectModalClose" aria-label="ปิดหน้าต่าง">✕</button>
         </div>
         <form id="projectForm" class="task-form">
           <input type="hidden" id="projectIdInput" value="">
-          <label>ชื่อโครงการ (Project) *
-            <input type="text" id="projectNameInput" required maxlength="200" placeholder="เช่น Event Launch 2027">
+          <div class="form-row-2">
+            <label>ชื่อ Project *
+              <input type="text" id="projectNameInput" required maxlength="200" placeholder="เช่น Event Launch 2027">
+            </label>
+            <label>ชื่อลูกค้า
+              <input id="projectClient" maxlength="200" placeholder="ชื่อบริษัทหรือลูกค้า">
+            </label>
+          </div>
+          <div class="form-row-3">
+            <label>วัน Setup<input type="date" id="project-setup"></label>
+            <label>วัน Event<input type="date" id="project-event"></label>
+            <label>วันรื้อถอน<input type="date" id="project-teardown"></label>
+          </div>
+          <label>สถานที่จัดงาน
+            <input id="projectVenue" maxlength="200" placeholder="ชื่อสถานที่ อาคาร หรือฮอลล์">
           </label>
-          <label>รายละเอียดโครงการ
-            <textarea id="projectDescInput" rows="3" maxlength="2000" placeholder="รายละเอียดหรือขอบเขตโครงการ (ถ้ามี)..."></textarea>
+          <label>ผู้รับผิดชอบ Project
+            <select id="projectOwner"></select>
           </label>
-          <p class="task-result" id="projectFormStatus"></p>
+          <p class="task-result" id="projectFormStatus" role="status"></p>
           <div class="task-form-actions">
             <div class="task-form-actions-right">
               <button type="button" class="secondary-button" id="cancelProjectModalBtn">ยกเลิก</button>
-              <button type="submit" class="primary-button" id="saveProjectBtn">บันทึกโครงการ</button>
+              <button type="submit" class="primary-button" id="saveProjectBtn">บันทึก Project</button>
             </div>
           </div>
         </form>

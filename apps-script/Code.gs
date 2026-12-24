@@ -518,7 +518,7 @@ function apiCreateTask(payload) {
 
   var projectId = String(input.project_id || "").trim();
   if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-    throw new Error("ไม่พบโครงการที่เลือก");
+    throw new Error("ไม่พบProjectที่เลือก");
   }
 
   var status = String(input.status || "not_started").trim();
@@ -618,7 +618,7 @@ function apiUpdateTask(payload) {
     if (Object.prototype.hasOwnProperty.call(input, "project_id")) {
       var projectId = String(input.project_id || "").trim();
       if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-        throw new Error("ไม่พบโครงการที่เลือก");
+        throw new Error("ไม่พบProjectที่เลือก");
       }
       writeField("project_id", projectId);
     }
@@ -936,7 +936,7 @@ function saveProject_(input, creating) {
 function apiDeleteProject(projectId) {
   var ctx = requireAuthorizedContext_();
   var cleanId = String(projectId || "").trim();
-  if (!cleanId) throw new Error("ไม่พบรหัสโครงการ");
+  if (!cleanId) throw new Error("ไม่พบรหัสProject");
 
   return withWriteLock_(function () {
     var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
@@ -1213,7 +1213,7 @@ function apiCreateProjectEvent(payload) {
   var input = payload || {};
   var projectId = String(input.project_id || "").trim();
   if (!projectId || !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-    throw new Error("กรุณาเลือกโครงการ");
+    throw new Error("กรุณาเลือกProject");
   }
   var eventName = String(input.event_name || "").trim();
   if (!eventName) throw new Error("กรุณาระบุชื่อ Milestone");
@@ -1283,7 +1283,7 @@ function apiUpdateProjectEvent(payload) {
     }
     if (Object.prototype.hasOwnProperty.call(input, "project_id")) {
       var pid = String(input.project_id || "").trim();
-      if (!pid || !ctx.projects.some(function (p) { return p.project_id === pid; })) throw new Error("ไม่พบโครงการ");
+      if (!pid || !ctx.projects.some(function (p) { return p.project_id === pid; })) throw new Error("ไม่พบProject");
       writeField("project_id", pid);
     }
     if (Object.prototype.hasOwnProperty.call(input, "event_type")) {

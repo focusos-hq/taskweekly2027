@@ -19,9 +19,9 @@ const PRIORITY_META = {
 const pages = {
   weekly: { title: "Task Weekly", eyebrow: "WORKSPACE", badge: "Tasks · ซิงก์ Google Sheets" },
   "my-tasks": { title: "My Tasks", eyebrow: "WORKSPACE", badge: "งานของโปรไฟล์ที่เลือก" },
-  projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "โครงการและจำนวนงาน" },
-  production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุกโครงการ" },
-  timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "Gantt Chart แยกตามโครงการ" },
+  projects: { title: "Projects", eyebrow: "WORKSPACE", badge: "Projectและจำนวนงาน" },
+  production: { title: "Production", eyebrow: "WORKSPACE", badge: "งานผลิตทุกProject" },
+  timeline: { title: "Master Timeline", eyebrow: "OVERVIEW", badge: "Gantt Chart แยกตามProject" },
   calendar: { title: "Master Calendar", eyebrow: "OVERVIEW", badge: "ปฏิทินตามวันส่งงาน" },
   "time-off": { title: "วันลา/วันหยุด", eyebrow: "OVERVIEW", badge: "วันลาทีมและวันหยุดบริษัท 2570" },
   settings: { title: "Settings", eyebrow: "MANAGE", badge: "สมาชิกและสิทธิ์" }
@@ -271,7 +271,7 @@ function initDropdowns() {
   projFilter.textContent = "";
   const allProjOpt = document.createElement("option");
   allProjOpt.value = "";
-  allProjOpt.textContent = "ทุกโครงการ";
+  allProjOpt.textContent = "ทุกProject";
   projFilter.appendChild(allProjOpt);
 
   const taskProj = document.getElementById("taskProjectInput");
@@ -279,7 +279,7 @@ function initDropdowns() {
   taskProj.textContent = "";
   const blankProj = document.createElement("option");
   blankProj.value = "";
-  blankProj.textContent = "— ไม่ระบุโครงการ —";
+  blankProj.textContent = "— ไม่ระบุProject —";
   taskProj.appendChild(blankProj);
   if (eventProj) eventProj.textContent = "";
 
@@ -992,7 +992,7 @@ function renderProjectsGrid() {
   const visible = state.showArchivedProjects ? projects : activeProjects;
 
   document.getElementById("archivedCountLabel").textContent = String(archivedProjects.length);
-  document.getElementById("projectMessage").textContent = `${activeProjects.length} โครงการที่ใช้งาน` + (archivedProjects.length ? ` · Archive ${archivedProjects.length}` : "");
+  document.getElementById("projectMessage").textContent = `${activeProjects.length} Projectที่ใช้งาน` + (archivedProjects.length ? ` · Archive ${archivedProjects.length}` : "");
 
   const counts = new Map();
   state.tasks.forEach((t) => {
@@ -1056,7 +1056,7 @@ function renderProjectDetail() {
   renderTaskListInto(
     document.getElementById("projectDetailTaskList"),
     projectTasks,
-    'ยังไม่มีงานในโครงการนี้ กดปุ่ม "+ เพิ่มงานในโครงการนี้" ด้านบนเพื่อสร้างงานได้เลย'
+    'ยังไม่มีงานในProjectนี้ กดปุ่ม "+ เพิ่มงานในProjectนี้" ด้านบนเพื่อสร้างงานได้เลย'
   );
 }
 
@@ -1649,7 +1649,7 @@ function renderSettingsView() {
   } else if (tab === "projects") {
     const act = projects.filter((p) => p.status !== "archived").length;
     const arc = projects.filter((p) => p.status === "archived").length;
-    document.getElementById("settingsProjSummary").textContent = `${act} โครงการที่ใช้งาน · ${arc} Archive`;
+    document.getElementById("settingsProjSummary").textContent = `${act} Projectที่ใช้งาน · ${arc} Archive`;
   } else if (tab === "calendar") {
     document.getElementById("settingsHolidaySummary").textContent = `วันหยุดบริษัทปี 2570 ที่เปิดใช้งาน: ${state.holidays.length} วัน · วันลาทีมปัจจุบัน: ${state.leaves.length} รายการ`;
   }
@@ -1923,15 +1923,15 @@ document.getElementById("projectArchiveBtn").addEventListener("click", () => {
   if (!proj || state.saving) return;
   const nextStatus = proj.status === "archived" ? "active" : "archived";
   const label = nextStatus === "archived" ? "เก็บเข้า Archive (งานเดิมยังคงอยู่)" : "นำกลับจาก Archive";
-  if (!confirm(`ยืนยัน${label} โครงการ "${proj.project_name}"?`)) return;
+  if (!confirm(`ยืนยัน${label} Project "${proj.project_name}"?`)) return;
   state.saving = true;
-  showToast("กำลังอัปเดตสถานะโครงการ...");
+  showToast("กำลังอัปเดตสถานะProject...");
   google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
       if (res && Array.isArray(res.projects)) projects = res.projects;
       rebuildLookups();
-      showToast(nextStatus === "archived" ? "เก็บโครงการเข้า Archive แล้ว ✓" : "นำโครงการกลับจาก Archive แล้ว ✓");
+      showToast(nextStatus === "archived" ? "เก็บProjectเข้า Archive แล้ว ✓" : "นำProjectกลับจาก Archive แล้ว ✓");
       renderCurrentView();
     })
     .withFailureHandler((err) => {
@@ -1945,10 +1945,10 @@ document.getElementById("projectDeleteBtn").addEventListener("click", () => {
   const proj = projectById.get(state.selectedProjectId);
   if (!proj || state.saving) return;
   const taskCount = state.tasks.filter((t) => t.project_id === proj.project_id).length;
-  const msg = `ยืนยันลบโครงการ "${proj.project_name}" แบบถาวร?\n\nผลกระทบที่จะเกิดขึ้น:\n• ลบโครงการนี้ออกจากฐานข้อมูล\n• ลบงานทั้งหมดในโครงการนี้: ${taskCount} งาน พร้อมข้อมูลผู้รับผิดชอบ\n\n(หากต้องการเก็บงานไว้ แนะนำให้ใช้ "เก็บเข้า Archive" แทน)`;
+  const msg = `ยืนยันลบProject "${proj.project_name}" แบบถาวร?\n\nผลกระทบที่จะเกิดขึ้น:\n• ลบProjectนี้ออกจากฐานข้อมูล\n• ลบงานทั้งหมดในProjectนี้: ${taskCount} งาน พร้อมข้อมูลผู้รับผิดชอบ\n\n(หากต้องการเก็บงานไว้ แนะนำให้ใช้ "เก็บเข้า Archive" แทน)`;
   if (!confirm(msg)) return;
   state.saving = true;
-  showToast("กำลังลบโครงการ...");
+  showToast("กำลังลบProject...");
   google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
@@ -1956,12 +1956,12 @@ document.getElementById("projectDeleteBtn").addEventListener("click", () => {
       if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
       state.selectedProjectId = "";
       rebuildLookups();
-      showToast(`ลบโครงการ "${proj.project_name}" แล้ว (ลบงาน ${res.deleted_tasks_count || 0} งาน)`);
+      showToast(`ลบProject "${proj.project_name}" แล้ว (ลบงาน ${res.deleted_tasks_count || 0} งาน)`);
       renderCurrentView();
     })
     .withFailureHandler((err) => {
       state.saving = false;
-      showToast("ลบโครงการไม่สำเร็จ: " + (err && err.message ? err.message : err), true);
+      showToast("ลบProjectไม่สำเร็จ: " + (err && err.message ? err.message : err), true);
     })
     .apiDeleteProject(proj.project_id);
 });

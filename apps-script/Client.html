@@ -1051,6 +1051,7 @@ function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", pr
     ? (task.owner_member_id || "")
     : (presetOwnerId || (state.activeMember ? state.activeMember.member_id : ""));
   document.getElementById("taskStatusInput").value = isEdit ? task.status : "not_started";
+  document.getElementById("taskStartDateInput").value = isEdit ? (task.start_date || "") : "";
   document.getElementById("taskDueDateInput").value = isEdit ? (task.due_date || "") : (presetDueDate || "");
   document.getElementById("taskDescInput").value = isEdit ? (task.description || "") : "";
 
@@ -1079,6 +1080,7 @@ taskForm.addEventListener("submit", (e) => {
     project_id: document.getElementById("taskProjectInput").value,
     owner_member_id: document.getElementById("taskOwnerInput").value,
     status: document.getElementById("taskStatusInput").value,
+    start_date: document.getElementById("taskStartDateInput").value,
     due_date: document.getElementById("taskDueDateInput").value,
     description: document.getElementById("taskDescInput").value.trim(),
     actor_member_id: state.activeMember ? state.activeMember.member_id : ""

@@ -715,6 +715,7 @@
       status: payload.status || "not_started",
       priority: payload.priority || "normal",
       scheduled_date: payload.scheduled_date || due,
+      start_date: payload.start_date || "",
       due_date: due,
       description: payload.description || ""
     });
@@ -732,6 +733,7 @@
     }
     if (Object.prototype.hasOwnProperty.call(payload, "status")) task.status = payload.status;
     if (Object.prototype.hasOwnProperty.call(payload, "priority")) task.priority = payload.priority;
+    if (Object.prototype.hasOwnProperty.call(payload, "start_date")) task.start_date = payload.start_date;
     if (Object.prototype.hasOwnProperty.call(payload, "due_date")) {
       task.due_date = payload.due_date;
       task.scheduled_date = payload.due_date;
@@ -1354,6 +1356,7 @@ function renderCurrentView() {
       ? (task.owner_member_id || "")
       : (presetOwnerId || (state.activeMember ? state.activeMember.member_id : ""));
     document.getElementById("taskStatusInput").value = isEdit ? task.status : "not_started";
+    document.getElementById("taskStartDateInput").value = isEdit ? (task.start_date || "") : "";
     document.getElementById("taskDueDateInput").value = isEdit ? (task.due_date || "") : (presetDueDate || "");
     document.getElementById("taskDescInput").value = isEdit ? (task.description || "") : "";
 
@@ -1381,6 +1384,7 @@ function renderCurrentView() {
       project_id: document.getElementById("taskProjectInput").value,
       owner_member_id: document.getElementById("taskOwnerInput").value,
       status: document.getElementById("taskStatusInput").value,
+      start_date: document.getElementById("taskStartDateInput").value,
       due_date: document.getElementById("taskDueDateInput").value,
       description: document.getElementById("taskDescInput").value.trim()
     };

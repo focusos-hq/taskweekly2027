@@ -331,7 +331,11 @@
       small.className = "project-count";
       small.dataset.projectCount = project.project_id;
       small.textContent = "0 งาน";
-      card.append(strong, small);
+      const dates = project.dates?.event ? [formatThaiDateShort(project.dates.event)] : [];
+      const eventLine = document.createElement("div");
+      eventLine.className = "project-event-date" + (dates.length ? "" : " is-empty");
+      eventLine.textContent = "วัน Event · " + (dates.length ? [...new Set(dates)].join(" / ") : "ยังไม่ระบุ");
+      card.append(strong, eventLine, small);
       card.addEventListener("click", () => {
         state.selectedProjectId = project.project_id;
         state.view = "projects";

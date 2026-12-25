@@ -657,10 +657,18 @@
     color: rgba(241, 245, 249, .92);
     text-shadow: 0 1px 4px rgba(15, 23, 42, .45);
   }
-  html[data-wallpaper="dark"] .view-tab:not(.active) {
-    background: rgba(255, 255, 255, .18);
-    border-color: rgba(255, 255, 255, .32);
-    color: #f8fafc;
+  html[data-wallpaper="dark"] .view-tab:not(.active),
+  html[data-wallpaper="dark"] .settings-tab:not(.active) {
+    background: rgba(255, 255, 255, .92) !important;
+    border-color: rgba(148, 163, 184, .55) !important;
+    color: #1e293b !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+  }
+  html[data-wallpaper="dark"] .view-tab:not(.active):hover,
+  html[data-wallpaper="dark"] .settings-tab:not(.active):hover {
+    background: #ffffff !important;
+    color: #174fc7 !important;
   }
   html[data-wallpaper="dark"] .sync-bar {
     background: rgba(15, 23, 42, .58);

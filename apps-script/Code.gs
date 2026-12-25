@@ -1,6 +1,6 @@
 "use strict";
 
-var APP_VERSION_ = "v41";
+var APP_VERSION_ = "v42";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
@@ -29,8 +29,36 @@ function nowBangkok_() {
 }
 
 function parseRevision_(value) {
-  var n = parseInt(String(value == null ? "" : value).trim(), 10);
-  return (!isNaN(n) && n >= 1) ? n : 1;
+  if (typeof value === "number" && isFinite(value) && value >= 1) {
+    return Math.floor(value);
+  }
+  var text = String(value == null ? "" : value).trim();
+  if (/^\d+$/.test(text)) {
+    var n = parseInt(text, 10);
+    return n >= 1 ? n : 1;
+  }
+  return 1;
+}
+
+function readRowRevision_(sheet, rowNum, revCol) {
+  if (!revCol) return 1;
+  var rng = sheet.getRange(rowNum, revCol);
+  var raw = typeof rng.getValue === "function" ? rng.getValue() : rng.getDisplayValue();
+  if (Object.prototype.toString.call(raw) === "[object Date]" && !isNaN(raw.getTime())) {
+    // Fallback if a legacy cell was ever formatted as a Sheets Date serial
+    var serial = Math.round((raw.getTime() - Date.UTC(1899, 11, 30)) / 86400000);
+    return serial >= 1 ? serial : 1;
+  }
+  return parseRevision_(raw);
+}
+
+function writeRowRevision_(sheet, rowNum, revCol, revNum) {
+  if (!revCol) return;
+  var rng = sheet.getRange(rowNum, revCol);
+  if (typeof rng.setNumberFormat === "function") {
+    rng.setNumberFormat("0");
+  }
+  rng.setValue(revNum);
 }
 
 function normalizeDateInput_(value) {
@@ -595,6 +623,9 @@ function apiCreateTask(payload) {
     setCol("revision", 1);
 
     sheet.appendRow(row);
+    if (info.map.revision) {
+      writeRowRevision_(sheet, sheet.getLastRow(), info.map.revision, 1);
+    }
     syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, now);
     if (requestId && cache) {
       try { cache.put("tw_req_" + requestId, taskId, 600); } catch (e) {}
@@ -693,10 +724,8 @@ function apiUpdateTask(payload) {
       throw new Error("ไม่พบงานรหัส " + taskId);
     }
 
-    // Optimistic locking check inside write lock
-    var currentRev = info.map.revision
-      ? parseRevision_(sheet.getRange(rowNum, info.map.revision).getDisplayValue())
-      : 1;
+    // Optimistic locking check inside write lock (read raw value, immune to Date display formatting)
+    var currentRev = readRowRevision_(sheet, rowNum, info.map.revision);
     if (hasExpectedRev && (isNaN(expectedRev) || expectedRev !== currentRev)) {
       var latestBootstrap = readBootstrap_();
       var latestTask = latestBootstrap.tasks.find(function (t) { return t.task_id === taskId; }) || null;
@@ -751,7 +780,7 @@ function apiUpdateTask(payload) {
 
     writeField("updated_by", actorId);
     writeField("updated_at", now);
-    writeField("revision", nextRev);
+    writeRowRevision_(sheet, rowNum, info.map.revision, nextRev);
 
     if (
       Object.prototype.hasOwnProperty.call(input, "owner_member_id") ||
@@ -838,9 +867,7 @@ function apiDeleteTask(taskIdOrPayload, expectedRevisionArg) {
     }
 
     if (hasExpectedRev) {
-      var currentRev = info.map.revision
-        ? parseRevision_(sheet.getRange(matchingRows[0], info.map.revision).getDisplayValue())
-        : 1;
+      var currentRev = readRowRevision_(sheet, matchingRows[0], info.map.revision);
       if (isNaN(expectedRev) || expectedRev !== currentRev) {
         var latestBootstrap = readBootstrap_();
         var latestTask = latestBootstrap.tasks.find(function (t) { return t.task_id === cleanId; }) || null;

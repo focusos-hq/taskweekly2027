@@ -284,4 +284,14 @@ assert.ok(clientSrc.includes("document.documentElement.dataset.wallpaper = wp.ke
 assert.ok(stylesSrc.includes('html[data-wallpaper="dark"]'), "Styles.html must define dark wallpaper contrast rules");
 console.log("  ✓ UI-01 dark wallpaper contrast rules & data-wallpaper attribute verified");
 
+// 9. Regression test for QA-036 date-formatted revision bug (1/1/1900 -> serial 2)
+assert.strictEqual(ctx.parseRevision_(2), 2);
+assert.strictEqual(ctx.parseRevision_("2"), 2);
+assert.strictEqual(ctx.parseRevision_("1/1/1900 0:00:00"), 1); // rejects date display string
+const fakeDateCell = {
+  getRange: () => ({ getValue: () => new Date(Date.UTC(1900, 0, 1)) })
+};
+assert.strictEqual(ctx.readRowRevision_(fakeDateCell, 2, 29), 2);
+console.log("  ✓ Regression: readRowRevision_ immune to Date-formatted revision cells (1/1/1900 -> 2)");
+
 console.log("\nALL OPTIMISTIC LOCKING, IDEMPOTENCY & UI TESTS PASSED!");

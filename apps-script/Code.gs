@@ -1,6 +1,6 @@
 "use strict";
 
-var APP_VERSION_ = "v43";
+var APP_VERSION_ = "v44";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
@@ -26,6 +26,12 @@ function safeCellValue_(value) {
 
 function nowBangkok_() {
   return Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd HH:mm:ss");
+}
+
+function flushSpreadsheet_() {
+  if (typeof SpreadsheetApp !== "undefined" && typeof SpreadsheetApp.flush === "function") {
+    SpreadsheetApp.flush();
+  }
 }
 
 function parseRevision_(value) {
@@ -706,11 +712,14 @@ function apiCreateTask(payload) {
       try { cache.put("tw_req_" + requestId, taskId, 600); } catch (e) {}
     }
 
+    flushSpreadsheet_();
+    var createdTasks = readBootstrap_().tasks;
     return {
       ok: true,
       task_id: taskId,
       revision: 1,
-      tasks: readBootstrap_().tasks
+      task: createdTasks.find(function (t) { return t.task_id === taskId; }) || null,
+      tasks: createdTasks
     };
   });
 }
@@ -897,11 +906,14 @@ function apiUpdateTask(payload) {
       syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, now);
     }
 
+    flushSpreadsheet_();
+    var updatedTasks = readBootstrap_().tasks;
     return {
       ok: true,
       task_id: taskId,
       revision: nextRev,
-      tasks: readBootstrap_().tasks
+      task: updatedTasks.find(function (t) { return t.task_id === taskId; }) || null,
+      tasks: updatedTasks
     };
   });
 }
@@ -982,6 +994,7 @@ function apiDeleteTask(taskIdOrPayload, expectedRevisionArg) {
       sheet.deleteRow(matchingRows[d]);
     }
     syncTaskAssigneesSheet_(ss, cleanId, [], freshCtx.viewer.email, nowBangkok_());
+    flushSpreadsheet_();
     return {
       ok: true,
       task_id: cleanId,

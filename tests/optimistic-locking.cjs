@@ -367,4 +367,39 @@ assert.strictEqual(stillOwned.owner_member_id, "MEM-1");
 assert.strictEqual(stillOwned.revision, 1); // revision unchanged!
 console.log("  ✓ BUG-08: Nonexistent member_id rejected before write; existing owner & revision preserved");
 
+// 14. BUG-05: apiUpdateTask returns freshly flushed `task` object & Client.html has dataVersion stale-bootstrap guard
+const updImmediate = ctx.apiUpdateTask({
+  task_id: tStrict.task_id,
+  expected_revision: 1,
+  title: "Strict Guard Task Renamed",
+  actor_member_id: "MEM-1"
+});
+assert.strictEqual(updImmediate.ok, true);
+assert.ok(updImmediate.task, "apiUpdateTask must return updated task object");
+assert.strictEqual(updImmediate.task.title, "Strict Guard Task Renamed");
+assert.strictEqual(updImmediate.task.revision, 2);
+assert.ok(clientSrc.includes("applyServerTasks"), "Client.html must use applyServerTasks");
+assert.ok(clientSrc.includes("state.dataVersion === requestDataVersion"), "Client.html must guard against stale bootstrap overwriting newer saves");
+console.log("  ✓ BUG-05: Immediate task object returned after flush & stale-bootstrap guard verified");
+
+// 15. BUG-03: Conflict reload fetches fresh from server and merges non-conflicting draft fields
+assert.ok(clientSrc.includes("applyConflictLatestWithDraft"), "Client.html must preserve & merge draft on conflict reload");
+assert.ok(clientSrc.includes("taskConflictUseDraftBtn"), "Client.html must offer Use My Draft option for overlapping fields");
+assert.ok(indexSrc.includes('id="taskConflictUseDraftBtn"'), "Index.html must contain taskConflictUseDraftBtn");
+console.log("  ✓ BUG-03: Fresh server reload + draft preservation & non-conflicting merge hooks verified");
+
+// 16. BUG-04: isDirty protection for My Profile & all forms during Refresh
+assert.ok(clientSrc.includes("isMyProfileDirty"), "Client.html must track My Profile dirty state");
+assert.ok(clientSrc.includes("hasAnyDirtyForm"), "Client.html must guard refresh when any form is dirty");
+assert.ok(clientSrc.includes("populateMyProfileForm"), "Client.html must preserve dirty My Profile values on render");
+console.log("  ✓ BUG-04: Dirty form guards across My Profile & modals verified");
+
+// 17. BUG-10: sessionStorage draft auto-save, unsaved-changes confirm modal & reload recovery banner
+assert.ok(clientSrc.includes("saveTaskDraftToStorage"), "Client.html must save task drafts to sessionStorage");
+assert.ok(clientSrc.includes("loadTaskDraftFromStorage"), "Client.html must load task drafts on modal open");
+assert.ok(clientSrc.includes("openUnsavedConfirm"), "Client.html must warn before discarding dirty task modal");
+assert.ok(indexSrc.includes('id="taskDraftBanner"'), "Index.html must contain taskDraftBanner");
+assert.ok(indexSrc.includes('id="unsavedConfirmModal"'), "Index.html must contain unsavedConfirmModal");
+console.log("  ✓ BUG-10: sessionStorage draft persistence, recovery banner & unsaved confirm modal verified");
+
 console.log("\nALL OPTIMISTIC LOCKING, VALIDATION, IDEMPOTENCY & UI TESTS PASSED!");

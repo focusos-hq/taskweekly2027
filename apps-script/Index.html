@@ -4,7 +4,7 @@
     <base target="_top">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="https://focusos-hq.github.io/taskweekly2027/styles.css?v=v43">
+    <link rel="stylesheet" href="https://focusos-hq.github.io/taskweekly2027/styles.css?v=v44">
     <?!= include("Styles"); ?>
     <title>FocusOS · Task Weekly</title>
   </head>
@@ -445,11 +445,20 @@
         </div>
         <div class="conflict-banner" id="taskConflictBanner" role="alert" hidden>
           <div class="conflict-banner-title">งานนี้มีการแก้ไขล่าสุด</div>
-          <p class="conflict-banner-body">มีสมาชิกคนอื่นแก้ไขงานนี้ระหว่างที่คุณเปิดอยู่ กรุณาตรวจสอบข้อมูลล่าสุดก่อนบันทึกอีกครั้ง</p>
-          <p class="conflict-banner-note" id="taskConflictMeta">ข้อมูลที่คุณกรอกไว้ยังไม่สูญหาย</p>
+          <p class="conflict-banner-body" id="taskConflictBody">มีสมาชิกคนอื่นแก้ไขงานนี้ระหว่างที่คุณกำลังทำงาน ระบบเก็บข้อมูลที่คุณกรอกไว้แล้ว</p>
+          <p class="conflict-banner-note" id="taskConflictMeta">ระบบเก็บข้อมูลที่คุณกรอกไว้แล้ว</p>
           <div class="conflict-banner-actions">
             <button type="button" class="primary-button" id="taskConflictReloadBtn">ตรวจสอบข้อมูลล่าสุด</button>
-            <button type="button" class="secondary-button" id="taskConflictCancelBtn">ยกเลิก</button>
+            <button type="button" class="secondary-button" id="taskConflictUseDraftBtn" hidden>ใช้ค่าร่างของฉัน</button>
+            <button type="button" class="secondary-button" id="taskConflictCancelBtn">กลับไปแก้ไข</button>
+          </div>
+        </div>
+        <div class="draft-banner" id="taskDraftBanner" role="status" hidden>
+          <div class="draft-banner-title">พบข้อมูลที่ยังไม่ได้บันทึก</div>
+          <p class="draft-banner-body" id="taskDraftMeta">ระบบพบข้อความร่างที่กรอกค้างไว้ก่อนหน้านี้ ต้องการกู้คืนหรือไม่?</p>
+          <div class="conflict-banner-actions">
+            <button type="button" class="primary-button" id="taskDraftRestoreBtn">กู้คืนข้อมูล</button>
+            <button type="button" class="secondary-button" id="taskDraftDiscardBtn">เริ่มใหม่</button>
           </div>
         </div>
         <form id="taskForm" class="task-form">
@@ -706,6 +715,24 @@
         <div class="conflict-banner-actions">
           <button type="button" class="primary-button" id="conflictModalInspectBtn">ตรวจสอบข้อมูลล่าสุด</button>
           <button type="button" class="secondary-button" id="conflictModalCancelBtn">ยกเลิก</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unsaved Changes Confirm Modal (BUG-10 / BUG-04) -->
+    <div class="profile-modal-backdrop" id="unsavedConfirmModal" hidden>
+      <div class="profile-modal conflict-modal" role="dialog" aria-modal="true" aria-labelledby="unsavedConfirmTitle">
+        <div class="profile-modal-head">
+          <div>
+            <div class="eyebrow">UNSAVED CHANGES</div>
+            <h3 id="unsavedConfirmTitle">คุณมีข้อมูลที่ยังไม่ได้บันทึก</h3>
+          </div>
+          <button type="button" class="modal-close-btn" id="unsavedConfirmClose" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <p class="conflict-modal-body" id="unsavedConfirmBody">ต้องการออกจากหน้านี้หรือไม่?</p>
+        <div class="conflict-banner-actions">
+          <button type="button" class="primary-button" id="unsavedStayBtn">กลับไปแก้ไข</button>
+          <button type="button" class="delete-button" id="unsavedDiscardBtn">ทิ้งข้อมูล</button>
         </div>
       </div>
     </div>

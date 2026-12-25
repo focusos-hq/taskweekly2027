@@ -1,6 +1,6 @@
 "use strict";
 
-var APP_VERSION_ = "v37";
+var APP_VERSION_ = "v38";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
@@ -1383,7 +1383,7 @@ function doGet() {
   template.viewer = bootstrap.viewer;
   template.bootstrap = bootstrap;
   template.appVersion = APP_VERSION_;
-  template.assetBase = "https://focusos-2027.github.io/taskweekly2027/";
+  template.assetBase = "https://focusos-hq.github.io/taskweekly2027/";
   return template.evaluate()
     .setTitle("FocusOS · Task Weekly")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);

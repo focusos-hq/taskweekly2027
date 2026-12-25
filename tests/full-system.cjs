@@ -37,7 +37,7 @@ function createMockEnv() {
     Tasks: {
       id: 4,
       rows: [
-        ["task_id", "title", "status", "priority", "project_id", "task_kind", "parent_task_id", "scheduled_date", "start_date", "end_date", "due_date", "part", "qty", "unit", "description", "notes", "created_by", "updated_by", "created_at", "updated_at", "completed_at", "archived_at"]
+        ["task_id", "title", "status", "priority", "project_id", "task_kind", "parent_task_id", "scheduled_date", "start_date", "end_date", "due_date", "part", "qty", "unit", "description", "notes", "created_by", "updated_by", "created_at", "updated_at", "completed_at", "archived_at", "revision"]
       ]
     },
     Task_Assignees: {
@@ -254,6 +254,7 @@ test("QA-007..016/022/026/041: Task CRUD, Start/Due Date, Production kind, Drag-
   // Drag-and-drop to MEM-2 on 2027-01-14 + mark completed
   const updated = env.api.apiUpdateTask({
     task_id: created.task_id,
+    expected_revision: 1,
     owner_member_id: "MEM-2",
     due_date: "2027-01-14",
     scheduled_date: "2027-01-14",
@@ -267,7 +268,7 @@ test("QA-007..016/022/026/041: Task CRUD, Start/Due Date, Production kind, Drag-
   assert.ok(updated.tasks[0].completed_at);
 
   // Delete task cleans both Tasks and Task_Assignees
-  const deleted = env.api.apiDeleteTask(created.task_id);
+  const deleted = env.api.apiDeleteTask({ task_id: created.task_id, expected_revision: 2 });
   assert.strictEqual(deleted.tasks.length, 0);
   assert.strictEqual(env.sheetsData.Tasks.rows.length, 1);
   assert.strictEqual(env.sheetsData.Task_Assignees.rows.length, 1);
@@ -333,7 +334,7 @@ test("QA-028/029: Leave instant approval, overlap prevention, multi-member same 
   assert.strictEqual(cancelled.leaves.length, 1);
   // Existing task due_date untouched
   assert.strictEqual(env.api.apiGetBootstrap().tasks[0].due_date, "2027-01-11");
-  env.api.apiDeleteTask(t.task_id);
+  env.api.apiDeleteTask({ task_id: t.task_id, expected_revision: 1 });
 });
 
 // 5. Timeline Milestones CRUD (QA-031..032)

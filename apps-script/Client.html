@@ -405,6 +405,11 @@ function moveTaskToCell(task, targetMember, targetDay) {
         openConflictModal(res);
         return;
       }
+      if (res && res.error_code === "REVISION_REQUIRED") {
+        renderCurrentView();
+        showToast(res.message || "กรุณารีเฟรชข้อมูลก่อนบันทึกอีกครั้ง", true);
+        return;
+      }
       if (res && res.error_code === "TASK_DELETED") {
         renderCurrentView();
         showToast("งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น", true);
@@ -903,6 +908,11 @@ function quickChangeStatus(task, newStatus) {
       if (res && res.error_code === "TASK_CONFLICT") {
         renderCurrentView();
         openConflictModal(res);
+        return;
+      }
+      if (res && res.error_code === "REVISION_REQUIRED") {
+        renderCurrentView();
+        showToast(res.message || "กรุณารีเฟรชข้อมูลก่อนบันทึกอีกครั้ง", true);
         return;
       }
       if (res && res.error_code === "TASK_DELETED") {
@@ -1936,6 +1946,10 @@ taskForm.addEventListener("submit", (e) => {
     taskFormStatus.textContent = "กรุณาระบุชื่องาน";
     return;
   }
+  if (currentValues.start_date && currentValues.due_date && currentValues.start_date > currentValues.due_date) {
+    taskFormStatus.textContent = "วันเริ่มงานต้องไม่อยู่หลังวันส่งงาน กรุณาตรวจสอบวันที่อีกครั้ง";
+    return;
+  }
 
   let payload;
   if (taskId) {
@@ -1984,6 +1998,10 @@ taskForm.addEventListener("submit", (e) => {
         showTaskConflictBanner(res);
         return;
       }
+      if (res && res.error_code === "REVISION_REQUIRED") {
+        taskFormStatus.textContent = res.message || "กรุณารีเฟรชข้อมูลก่อนบันทึกอีกครั้ง";
+        return;
+      }
       if (res && res.error_code === "TASK_DELETED") {
         renderCurrentView();
         taskFormStatus.textContent = "งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น (ข้อมูลที่คุณกรอกยังคงอยู่บนหน้าจอนี้)";
@@ -2027,6 +2045,10 @@ deleteTaskBtn.addEventListener("click", () => {
         showTaskConflictBanner(res);
         return;
       }
+      if (res && res.error_code === "REVISION_REQUIRED") {
+        taskFormStatus.textContent = res.message || "กรุณารีเฟรชข้อมูลก่อนบันทึกอีกครั้ง";
+        return;
+      }
       if (res && res.error_code === "TASK_DELETED") {
         editingTaskSnapshot = null;
         taskModal.hidden = true;
@@ -2047,7 +2069,7 @@ deleteTaskBtn.addEventListener("click", () => {
     })
     .apiDeleteTask({
       task_id: taskId,
-      expected_revision: editingTaskSnapshot ? editingTaskSnapshot.revision : undefined
+      expected_revision: editingTaskSnapshot ? editingTaskSnapshot.revision : 1
     });
 });
 

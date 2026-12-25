@@ -1,6 +1,6 @@
 "use strict";
 
-var APP_VERSION_ = "v42";
+var APP_VERSION_ = "v43";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
@@ -59,6 +59,74 @@ function writeRowRevision_(sheet, rowNum, revCol, revNum) {
     rng.setNumberFormat("0");
   }
   rng.setValue(revNum);
+}
+
+function parseStrictExpectedRevision_(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "number") {
+    return (isFinite(value) && Math.floor(value) === value && value >= 1) ? value : null;
+  }
+  if (typeof value === "string") {
+    var trimmed = value.trim();
+    if (/^[1-9]\d*$/.test(trimmed)) return parseInt(trimmed, 10);
+  }
+  return null;
+}
+
+function isValidCalendarYmd_(year, month, day) {
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  var d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+function parseStrictDateInput_(value, fieldLabel) {
+  if (value === undefined || value === null) return "";
+  if (Object.prototype.toString.call(value) === "[object Date]" && !isNaN(value.getTime())) {
+    return Utilities.formatDate(value, "Asia/Bangkok", "yyyy-MM-dd");
+  }
+  var text = String(value).trim();
+  if (!text) return "";
+  var y, m, d;
+  var iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  var ymdSlash = !iso ? text.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/) : null;
+  var mdy = (!iso && !ymdSlash) ? text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) : null;
+  if (iso) {
+    y = parseInt(iso[1], 10); m = parseInt(iso[2], 10); d = parseInt(iso[3], 10);
+  } else if (ymdSlash) {
+    y = parseInt(ymdSlash[1], 10); m = parseInt(ymdSlash[2], 10); d = parseInt(ymdSlash[3], 10);
+  } else if (mdy) {
+    y = parseInt(mdy[3], 10); m = parseInt(mdy[1], 10); d = parseInt(mdy[2], 10);
+  } else {
+    throw new Error((fieldLabel || "วันที่") + "ไม่ถูกต้อง กรุณาตรวจสอบวันที่อีกครั้ง");
+  }
+  if (!isValidCalendarYmd_(y, m, d)) {
+    throw new Error((fieldLabel || "วันที่") + "ไม่มีอยู่จริงในปฏิทิน (" + text + ")");
+  }
+  return String(y) + "-" + ("0" + m).slice(-2) + "-" + ("0" + d).slice(-2);
+}
+
+function assertStartNotAfterDue_(startDate, dueDate) {
+  if (startDate && dueDate && startDate > dueDate) {
+    throw new Error("วันเริ่มงานต้องไม่อยู่หลังวันส่งงาน กรุณาตรวจสอบวันที่อีกครั้ง");
+  }
+}
+
+function validateMemberIdsOrThrow_(membersList, ownerMemberId, collaboratorMemberIds) {
+  var validIds = Object.create(null);
+  (membersList || []).forEach(function (m) { validIds[m.member_id] = true; });
+
+  var owner = String(ownerMemberId == null ? "" : ownerMemberId).trim();
+  if (owner && !validIds[owner]) {
+    throw new Error("ไม่พบสมาชิกที่เลือก กรุณารีเฟรชรายชื่อและเลือกผู้รับผิดชอบอีกครั้ง");
+  }
+  if (Array.isArray(collaboratorMemberIds)) {
+    for (var i = 0; i < collaboratorMemberIds.length; i += 1) {
+      var cid = String(collaboratorMemberIds[i] == null ? "" : collaboratorMemberIds[i]).trim();
+      if (cid && !validIds[cid]) {
+        throw new Error("ไม่พบสมาชิกที่เลือก กรุณารีเฟรชรายชื่อและเลือกผู้รับผิดชอบอีกครั้ง");
+      }
+    }
+  }
 }
 
 function normalizeDateInput_(value) {
@@ -564,16 +632,23 @@ function apiCreateTask(payload) {
   var taskKind = String(input.task_kind || "standalone").trim();
   if (ALLOWED_KINDS_.indexOf(taskKind) < 0) taskKind = "standalone";
 
-  var dueDate = normalizeDateInput_(input.due_date);
-  var scheduledDate = normalizeDateInput_(input.scheduled_date) || dueDate;
-  var startDate = normalizeDateInput_(input.start_date);
+  var dueDate = parseStrictDateInput_(input.due_date, "วันส่งงาน");
+  var scheduledDate = parseStrictDateInput_(input.scheduled_date, "วันที่วางแผน") || dueDate;
+  var startDate = parseStrictDateInput_(input.start_date, "วันเริ่มงาน");
+  assertStartNotAfterDue_(startDate, dueDate);
   var description = String(input.description || "").trim().slice(0, 5000);
   var notes = String(input.notes || "").trim().slice(0, 5000);
   var actorId = resolveActorId_(ctx, input.actor_member_id);
-  var assignees = buildDeduplicatedAssignees_(ctx, input.owner_member_id, input.collaborator_member_ids);
   var requestId = String(input.request_id || "").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
 
   return withWriteLock_(function () {
+    var freshCtx = requireAuthorizedContext_();
+    if (projectId && !freshCtx.projects.some(function (p) { return p.project_id === projectId; })) {
+      throw new Error("ไม่พบ Project ที่เลือก");
+    }
+    validateMemberIdsOrThrow_(freshCtx.members, input.owner_member_id, input.collaborator_member_ids);
+    var assignees = buildDeduplicatedAssignees_(freshCtx, input.owner_member_id, input.collaborator_member_ids);
+
     var cache = (typeof CacheService !== "undefined" && CacheService.getScriptCache)
       ? CacheService.getScriptCache()
       : null;
@@ -687,12 +762,44 @@ function apiUpdateTask(payload) {
     if (ALLOWED_KINDS_.indexOf(cleanKind) < 0) cleanKind = "standalone";
   }
 
-  var hasExpectedRev = Object.prototype.hasOwnProperty.call(input, "expected_revision") &&
-    input.expected_revision !== "" && input.expected_revision != null;
-  var expectedRev = hasExpectedRev ? parseInt(String(input.expected_revision).trim(), 10) : null;
+  // BUG-09: expected_revision is REQUIRED and must be a strict positive integer
+  var expectedRev = parseStrictExpectedRevision_(input.expected_revision);
+  if (expectedRev === null) {
+    return {
+      ok: false,
+      conflict: true,
+      error_code: "REVISION_REQUIRED",
+      message: "กรุณาระบุเลขเวอร์ชันของงาน (revision) ให้ถูกต้องก่อนแก้ไข",
+      task_id: taskId
+    };
+  }
+
+  // BUG-07: strict calendar date validation BEFORE acquiring lock or writing
+  var hasDueDate = Object.prototype.hasOwnProperty.call(input, "due_date");
+  var cleanDueDate = hasDueDate ? parseStrictDateInput_(input.due_date, "วันส่งงาน") : "";
+  var hasScheduledDate = Object.prototype.hasOwnProperty.call(input, "scheduled_date");
+  var cleanScheduledDate = hasScheduledDate ? parseStrictDateInput_(input.scheduled_date, "วันที่วางแผน") : "";
+  var hasStartDate = Object.prototype.hasOwnProperty.call(input, "start_date");
+  var cleanStartDate = hasStartDate ? parseStrictDateInput_(input.start_date, "วันเริ่มงาน") : "";
+
+  var hasOwner = Object.prototype.hasOwnProperty.call(input, "owner_member_id");
+  var hasCollabs = Object.prototype.hasOwnProperty.call(input, "collaborator_member_ids");
 
   return withWriteLock_(function () {
-    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var freshCtx = requireAuthorizedContext_();
+    if (hasProjectId && cleanProjectId && !freshCtx.projects.some(function (p) { return p.project_id === cleanProjectId; })) {
+      throw new Error("ไม่พบProjectที่เลือก");
+    }
+    // BUG-08: validate member_id against latest Members BEFORE writing Tasks or Task_Assignees
+    if (hasOwner || hasCollabs) {
+      validateMemberIdsOrThrow_(
+        freshCtx.members,
+        hasOwner ? input.owner_member_id : "",
+        hasCollabs ? input.collaborator_member_ids : null
+      );
+    }
+
+    var ss = SpreadsheetApp.openById(freshCtx.spreadsheetId);
     var sheet = ss.getSheetByName("Tasks");
     if (!sheet) throw new Error("Tasks tab missing");
     var info = getHeaderMap_(sheet);
@@ -711,24 +818,20 @@ function apiUpdateTask(payload) {
     }
 
     if (rowNum < 2) {
-      if (hasExpectedRev) {
-        return {
-          ok: false,
-          conflict: true,
-          error_code: "TASK_DELETED",
-          message: "งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น",
-          task_id: taskId,
-          tasks: readBootstrap_().tasks
-        };
-      }
-      throw new Error("ไม่พบงานรหัส " + taskId);
+      return {
+        ok: false,
+        conflict: true,
+        error_code: "TASK_DELETED",
+        message: "งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น",
+        task_id: taskId,
+        tasks: freshCtx.tasks
+      };
     }
 
     // Optimistic locking check inside write lock (read raw value, immune to Date display formatting)
     var currentRev = readRowRevision_(sheet, rowNum, info.map.revision);
-    if (hasExpectedRev && (isNaN(expectedRev) || expectedRev !== currentRev)) {
-      var latestBootstrap = readBootstrap_();
-      var latestTask = latestBootstrap.tasks.find(function (t) { return t.task_id === taskId; }) || null;
+    if (expectedRev !== currentRev) {
+      var latestTask = freshCtx.tasks.find(function (t) { return t.task_id === taskId; }) || null;
       return {
         ok: false,
         conflict: true,
@@ -738,9 +841,15 @@ function apiUpdateTask(payload) {
         expected_revision: expectedRev,
         current_revision: currentRev,
         latest_task: latestTask,
-        tasks: latestBootstrap.tasks
+        tasks: freshCtx.tasks
       };
     }
+
+    // BUG-06: validate Start Date <= Due Date using existing sheet dates when only one date is updated
+    var existingTask = freshCtx.tasks.find(function (t) { return t.task_id === taskId; }) || {};
+    var effectiveStart = hasStartDate ? cleanStartDate : (existingTask.start_date || "");
+    var effectiveDue = hasDueDate ? cleanDueDate : (existingTask.due_date || "");
+    assertStartNotAfterDue_(effectiveStart, effectiveDue);
 
     var now = nowBangkok_();
     var nextRev = currentRev + 1;
@@ -758,18 +867,17 @@ function apiUpdateTask(payload) {
     }
     if (hasPriority) writeField("priority", cleanPriority);
     if (hasKind) writeField("task_kind", cleanKind);
-    if (Object.prototype.hasOwnProperty.call(input, "due_date")) {
-      var dueDate = normalizeDateInput_(input.due_date);
-      writeField("due_date", dueDate);
-      if (!Object.prototype.hasOwnProperty.call(input, "scheduled_date")) {
-        writeField("scheduled_date", dueDate);
+    if (hasDueDate) {
+      writeField("due_date", cleanDueDate);
+      if (!hasScheduledDate) {
+        writeField("scheduled_date", cleanDueDate);
       }
     }
-    if (Object.prototype.hasOwnProperty.call(input, "scheduled_date")) {
-      writeField("scheduled_date", normalizeDateInput_(input.scheduled_date));
+    if (hasScheduledDate) {
+      writeField("scheduled_date", cleanScheduledDate);
     }
-    if (Object.prototype.hasOwnProperty.call(input, "start_date")) {
-      writeField("start_date", normalizeDateInput_(input.start_date));
+    if (hasStartDate) {
+      writeField("start_date", cleanStartDate);
     }
     if (Object.prototype.hasOwnProperty.call(input, "description")) {
       writeField("description", String(input.description || "").trim().slice(0, 5000));
@@ -782,20 +890,10 @@ function apiUpdateTask(payload) {
     writeField("updated_at", now);
     writeRowRevision_(sheet, rowNum, info.map.revision, nextRev);
 
-    if (
-      Object.prototype.hasOwnProperty.call(input, "owner_member_id") ||
-      Object.prototype.hasOwnProperty.call(input, "collaborator_member_ids")
-    ) {
-      // Read fresh assignees inside lock to avoid overwriting concurrent collaborator changes
-      var freshBootstrap = readBootstrap_();
-      var existingTask = freshBootstrap.tasks.find(function (t) { return t.task_id === taskId; }) || {};
-      var nextOwner = Object.prototype.hasOwnProperty.call(input, "owner_member_id")
-        ? input.owner_member_id
-        : existingTask.owner_member_id;
-      var nextCollabs = Object.prototype.hasOwnProperty.call(input, "collaborator_member_ids")
-        ? input.collaborator_member_ids
-        : existingTask.collaborator_member_ids;
-      var assignees = buildDeduplicatedAssignees_(ctx, nextOwner, nextCollabs);
+    if (hasOwner || hasCollabs) {
+      var nextOwner = hasOwner ? input.owner_member_id : existingTask.owner_member_id;
+      var nextCollabs = hasCollabs ? input.collaborator_member_ids : existingTask.collaborator_member_ids;
+      var assignees = buildDeduplicatedAssignees_(freshCtx, nextOwner, nextCollabs);
       syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, now);
     }
 
@@ -811,27 +909,32 @@ function apiUpdateTask(payload) {
 function apiDeleteTask(taskIdOrPayload, expectedRevisionArg) {
   var ctx = requireAuthorizedContext_();
   var cleanId = "";
-  var hasExpectedRev = false;
-  var expectedRev = null;
+  var rawExpectedRev;
 
   if (taskIdOrPayload && typeof taskIdOrPayload === "object") {
     cleanId = String(taskIdOrPayload.task_id || "").trim();
-    if (Object.prototype.hasOwnProperty.call(taskIdOrPayload, "expected_revision") &&
-        taskIdOrPayload.expected_revision !== "" && taskIdOrPayload.expected_revision != null) {
-      hasExpectedRev = true;
-      expectedRev = parseInt(String(taskIdOrPayload.expected_revision).trim(), 10);
-    }
+    rawExpectedRev = taskIdOrPayload.expected_revision;
   } else {
     cleanId = String(taskIdOrPayload || "").trim();
-    if (expectedRevisionArg !== undefined && expectedRevisionArg !== "" && expectedRevisionArg != null) {
-      hasExpectedRev = true;
-      expectedRev = parseInt(String(expectedRevisionArg).trim(), 10);
-    }
+    rawExpectedRev = expectedRevisionArg;
   }
   if (!cleanId) throw new Error("ไม่พบรหัสงาน");
 
+  // BUG-09: expected_revision is REQUIRED and must be a strict positive integer
+  var expectedRev = parseStrictExpectedRevision_(rawExpectedRev);
+  if (expectedRev === null) {
+    return {
+      ok: false,
+      conflict: true,
+      error_code: "REVISION_REQUIRED",
+      message: "กรุณาระบุเลขเวอร์ชันของงาน (revision) ให้ถูกต้องก่อนลบงาน",
+      task_id: cleanId
+    };
+  }
+
   return withWriteLock_(function () {
-    var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
+    var freshCtx = requireAuthorizedContext_();
+    var ss = SpreadsheetApp.openById(freshCtx.spreadsheetId);
     var sheet = ss.getSheetByName("Tasks");
     if (!sheet) throw new Error("Tasks tab missing");
     var info = getHeaderMap_(sheet);
@@ -848,47 +951,37 @@ function apiDeleteTask(taskIdOrPayload, expectedRevisionArg) {
     }
 
     if (!matchingRows.length) {
-      syncTaskAssigneesSheet_(ss, cleanId, [], ctx.viewer.email, nowBangkok_());
-      if (hasExpectedRev) {
-        return {
-          ok: false,
-          conflict: true,
-          error_code: "TASK_DELETED",
-          message: "งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น",
-          task_id: cleanId,
-          tasks: readBootstrap_().tasks
-        };
-      }
+      syncTaskAssigneesSheet_(ss, cleanId, [], freshCtx.viewer.email, nowBangkok_());
       return {
-        ok: true,
+        ok: false,
+        conflict: true,
+        error_code: "TASK_DELETED",
+        message: "งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น",
         task_id: cleanId,
-        tasks: readBootstrap_().tasks
+        tasks: freshCtx.tasks
       };
     }
 
-    if (hasExpectedRev) {
-      var currentRev = readRowRevision_(sheet, matchingRows[0], info.map.revision);
-      if (isNaN(expectedRev) || expectedRev !== currentRev) {
-        var latestBootstrap = readBootstrap_();
-        var latestTask = latestBootstrap.tasks.find(function (t) { return t.task_id === cleanId; }) || null;
-        return {
-          ok: false,
-          conflict: true,
-          error_code: "TASK_CONFLICT",
-          message: "งานนี้มีการแก้ไขล่าสุดโดยสมาชิกคนอื่น",
-          task_id: cleanId,
-          expected_revision: expectedRev,
-          current_revision: currentRev,
-          latest_task: latestTask,
-          tasks: latestBootstrap.tasks
-        };
-      }
+    var currentRev = readRowRevision_(sheet, matchingRows[0], info.map.revision);
+    if (expectedRev !== currentRev) {
+      var latestTask = freshCtx.tasks.find(function (t) { return t.task_id === cleanId; }) || null;
+      return {
+        ok: false,
+        conflict: true,
+        error_code: "TASK_CONFLICT",
+        message: "งานนี้มีการแก้ไขล่าสุดโดยสมาชิกคนอื่น",
+        task_id: cleanId,
+        expected_revision: expectedRev,
+        current_revision: currentRev,
+        latest_task: latestTask,
+        tasks: freshCtx.tasks
+      };
     }
 
     for (var d = matchingRows.length - 1; d >= 0; d -= 1) {
       sheet.deleteRow(matchingRows[d]);
     }
-    syncTaskAssigneesSheet_(ss, cleanId, [], ctx.viewer.email, nowBangkok_());
+    syncTaskAssigneesSheet_(ss, cleanId, [], freshCtx.viewer.email, nowBangkok_());
     return {
       ok: true,
       task_id: cleanId,

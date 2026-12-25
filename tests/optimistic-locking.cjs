@@ -114,7 +114,7 @@ function createMockEnv() {
     },
     Utilities: {
       formatDate: (_d, _tz, fmt) => (fmt === "yyyyMMdd" ? "20261225" : "2026-12-25 10:30:00"),
-      getUuid: () => "00000000-0000-4000-8000-" + String(uuidSeq++).padStart(12, "0")
+      getUuid: () => String(uuidSeq++).padStart(6, "0") + "00-0000-4000-8000-000000000000"
     },
     Sheets: {
       Spreadsheets: {
@@ -294,4 +294,77 @@ const fakeDateCell = {
 assert.strictEqual(ctx.readRowRevision_(fakeDateCell, 2, 29), 2);
 console.log("  ✓ Regression: readRowRevision_ immune to Date-formatted revision cells (1/1/1900 -> 2)");
 
-console.log("\nALL OPTIMISTIC LOCKING, IDEMPOTENCY & UI TESTS PASSED!");
+// 10. BUG-09: Mandatory strict expected_revision (missing, empty, "2bad", "2.5", 0, -1 all rejected with REVISION_REQUIRED)
+const tStrict = ctx.apiCreateTask({
+  title: "Strict Guard Task",
+  project_id: "PRJ-0001",
+  owner_member_id: "MEM-1",
+  status: "not_started",
+  start_date: "2026-12-26",
+  due_date: "2026-12-27",
+  actor_member_id: "MEM-1"
+});
+for (const badRev of [undefined, null, "", "2bad", "1.5", 1.5, 0, -1, "abc"]) {
+  const rUpd = ctx.apiUpdateTask({ task_id: tStrict.task_id, expected_revision: badRev, title: "Hacked" });
+  assert.strictEqual(rUpd.ok, false, "Update must reject bad revision: " + badRev);
+  assert.strictEqual(rUpd.error_code, "REVISION_REQUIRED");
+  const rDel = ctx.apiDeleteTask({ task_id: tStrict.task_id, expected_revision: badRev });
+  assert.strictEqual(rDel.ok, false, "Delete must reject bad revision: " + badRev);
+  assert.strictEqual(rDel.error_code, "REVISION_REQUIRED");
+}
+assert.strictEqual(ctx.apiGetBootstrap().tasks.find((t) => t.task_id === tStrict.task_id).title, "Strict Guard Task");
+console.log("  ✓ BUG-09: Missing or malformed expected_revision rejected with REVISION_REQUIRED");
+
+// 11. BUG-07: Strict calendar date validation (leap years, impossible dates)
+assert.strictEqual(ctx.parseStrictDateInput_("2027-02-28", "due"), "2027-02-28");
+assert.strictEqual(ctx.parseStrictDateInput_("2028-02-29", "due"), "2028-02-29"); // leap year!
+for (const badDate of ["2027-02-29", "2027-02-30", "2027-04-31", "2027-13-01", "not-a-date"]) {
+  assert.throws(() => ctx.parseStrictDateInput_(badDate, "วันส่งงาน"), /ไม่มีอยู่จริง|ไม่ถูกต้อง/);
+  assert.throws(() => ctx.apiCreateTask({ title: "Bad Date", due_date: badDate, actor_member_id: "MEM-1" }));
+}
+console.log("  ✓ BUG-07: Impossible dates (2027-02-29, 2027-02-30, 2027-04-31, 2027-13-01) rejected; leap year 2028-02-29 accepted");
+
+// 12. BUG-06: Start Date > Due Date rejected on create AND partial single-date update / drag-and-drop
+assert.throws(() => ctx.apiCreateTask({
+  title: "Bad Range",
+  start_date: "2026-12-27",
+  due_date: "2026-12-26",
+  actor_member_id: "MEM-1"
+}), /วันเริ่มงานต้องไม่อยู่หลังวันส่งงาน/);
+// Equal start == due is allowed
+const eqDateTask = ctx.apiCreateTask({
+  title: "Same Day",
+  start_date: "2026-12-26",
+  due_date: "2026-12-26",
+  actor_member_id: "MEM-1"
+});
+assert.strictEqual(eqDateTask.ok, true);
+// Partial update: tStrict has start=2026-12-26, due=2026-12-27 -> moving due to 2026-12-25 MUST fail!
+assert.throws(() => ctx.apiUpdateTask({
+  task_id: tStrict.task_id,
+  expected_revision: 1,
+  due_date: "2026-12-25",
+  actor_member_id: "MEM-1"
+}), /วันเริ่มงานต้องไม่อยู่หลังวันส่งงาน/);
+// Moving start to 2026-12-28 (after existing due 2026-12-27) MUST fail!
+assert.throws(() => ctx.apiUpdateTask({
+  task_id: tStrict.task_id,
+  expected_revision: 1,
+  start_date: "2026-12-28",
+  actor_member_id: "MEM-1"
+}), /วันเริ่มงานต้องไม่อยู่หลังวันส่งงาน/);
+console.log("  ✓ BUG-06: Start > Due rejected on create and partial update/drag (Start <= Due allowed)");
+
+// 13. BUG-08: Invalid/deleted member_id rejected BEFORE touching Tasks or Task_Assignees (existing owner preserved!)
+assert.throws(() => ctx.apiUpdateTask({
+  task_id: tStrict.task_id,
+  expected_revision: 1,
+  owner_member_id: "MEM-DELETED-999",
+  actor_member_id: "MEM-1"
+}), /ไม่พบสมาชิกที่เลือก/);
+const stillOwned = ctx.apiGetBootstrap().tasks.find((t) => t.task_id === tStrict.task_id);
+assert.strictEqual(stillOwned.owner_member_id, "MEM-1");
+assert.strictEqual(stillOwned.revision, 1); // revision unchanged!
+console.log("  ✓ BUG-08: Nonexistent member_id rejected before write; existing owner & revision preserved");
+
+console.log("\nALL OPTIMISTIC LOCKING, VALIDATION, IDEMPOTENCY & UI TESTS PASSED!");

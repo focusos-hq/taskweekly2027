@@ -399,6 +399,16 @@ function moveTaskToCell(task, targetMember, targetDay) {
     .withSuccessHandler((res) => {
       state.saving = false;
       if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
+      if (res && res.error_code === "TASK_CONFLICT") {
+        renderCurrentView();
+        openConflictModal(res);
+        return;
+      }
+      if (res && res.error_code === "TASK_DELETED") {
+        renderCurrentView();
+        showToast("งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น", true);
+        return;
+      }
       showToast(`ย้ายงาน "${task.title}" ไป ${targetMember.display_name} (${targetDay.shortDate}) แล้ว ✓`);
       renderCurrentView();
     })
@@ -410,6 +420,7 @@ function moveTaskToCell(task, targetMember, targetDay) {
     })
     .apiUpdateTask({
       task_id: task.task_id,
+      expected_revision: task.revision || 1,
       owner_member_id: targetMember.member_id,
       due_date: targetDay.iso,
       scheduled_date: targetDay.iso,
@@ -885,6 +896,16 @@ function quickChangeStatus(task, newStatus) {
     .withSuccessHandler((res) => {
       state.saving = false;
       if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
+      if (res && res.error_code === "TASK_CONFLICT") {
+        renderCurrentView();
+        openConflictModal(res);
+        return;
+      }
+      if (res && res.error_code === "TASK_DELETED") {
+        renderCurrentView();
+        showToast("งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น", true);
+        return;
+      }
       showToast("บันทึกสถานะแล้ว ✓");
       renderCurrentView();
     })
@@ -895,6 +916,7 @@ function quickChangeStatus(task, newStatus) {
     })
     .apiUpdateTask({
       task_id: task.task_id,
+      expected_revision: task.revision || 1,
       status: newStatus,
       actor_member_id: state.activeMember ? state.activeMember.member_id : ""
     });
@@ -1758,16 +1780,82 @@ function renderCurrentView() {
   }
 }
 
-// Task Modal (Create & Edit)
+// Task Modal (Create & Edit) + Optimistic Locking Conflict Handling
 const taskModal = document.getElementById("taskModal");
 const taskForm = document.getElementById("taskForm");
 const taskFormStatus = document.getElementById("taskFormStatus");
 const deleteTaskBtn = document.getElementById("deleteTaskBtn");
+const taskConflictBanner = document.getElementById("taskConflictBanner");
+const taskConflictMeta = document.getElementById("taskConflictMeta");
+const conflictModal = document.getElementById("conflictModal");
+const conflictModalMeta = document.getElementById("conflictModalMeta");
+
+let editingTaskSnapshot = null;
+let pendingConflictLatestTask = null;
+
+function formatConflictMetaText(latestTask) {
+  if (!latestTask) return "ข้อมูลที่คุณกรอกไว้ยังไม่สูญหาย";
+  const m = latestTask.updated_by ? memberById.get(latestTask.updated_by) : null;
+  const who = m ? m.display_name : (latestTask.updated_by || "สมาชิกอื่น");
+  const when = latestTask.updated_at ? ` เมื่อ ${latestTask.updated_at}` : "";
+  return `ข้อมูลที่คุณกรอกไว้ยังไม่สูญหาย · แก้ไขล่าสุดโดย ${who}${when} (v${latestTask.revision || 1})`;
+}
+
+function hideTaskConflictBanner() {
+  taskConflictBanner.hidden = true;
+  pendingConflictLatestTask = null;
+}
+
+function showTaskConflictBanner(res) {
+  pendingConflictLatestTask = (res && res.latest_task) || null;
+  taskConflictMeta.textContent = formatConflictMetaText(pendingConflictLatestTask);
+  taskConflictBanner.hidden = false;
+  taskFormStatus.textContent = "";
+}
+
+function openConflictModal(res) {
+  pendingConflictLatestTask = (res && res.latest_task) || null;
+  conflictModalMeta.textContent = formatConflictMetaText(pendingConflictLatestTask);
+  conflictModal.hidden = false;
+}
+
+function closeConflictModal() {
+  conflictModal.hidden = true;
+  pendingConflictLatestTask = null;
+}
+
+document.getElementById("taskConflictReloadBtn").addEventListener("click", () => {
+  const latest = pendingConflictLatestTask ||
+    (editingTaskSnapshot && state.tasks.find((t) => t.task_id === editingTaskSnapshot.task_id));
+  hideTaskConflictBanner();
+  if (latest) {
+    openTaskModal(latest);
+    showToast("โหลดข้อมูลล่าสุดของงานแล้ว กรุณาตรวจสอบก่อนบันทึกอีกครั้ง");
+  } else {
+    taskModal.hidden = true;
+    showToast("ไม่พบข้อมูลงานนี้แล้ว", true);
+  }
+});
+
+document.getElementById("taskConflictCancelBtn").addEventListener("click", () => {
+  hideTaskConflictBanner();
+  closeTaskModal();
+});
+
+document.getElementById("conflictModalInspectBtn").addEventListener("click", () => {
+  const latest = pendingConflictLatestTask;
+  closeConflictModal();
+  if (latest) openTaskModal(latest);
+});
+document.getElementById("conflictModalCancelBtn").addEventListener("click", closeConflictModal);
+document.getElementById("conflictModalClose").addEventListener("click", closeConflictModal);
+conflictModal.addEventListener("click", (e) => { if (e.target === conflictModal) closeConflictModal(); });
 
 function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", presetDueDate = "", presetTaskKind = "standalone") {
   taskFormStatus.textContent = "";
+  hideTaskConflictBanner();
   const isEdit = Boolean(task && task.task_id);
-  document.getElementById("taskModalEyebrow").textContent = isEdit ? `EDIT TASK · ${task.task_id}` : "NEW TASK";
+  document.getElementById("taskModalEyebrow").textContent = isEdit ? `EDIT TASK · ${task.task_id} · rev ${task.revision || 1}` : "NEW TASK";
   document.getElementById("taskModalTitle").textContent = isEdit ? "แก้ไขงาน" : "สร้างงานใหม่";
   document.getElementById("taskIdInput").value = isEdit ? task.task_id : "";
   document.getElementById("taskTitleInput").value = isEdit ? task.title : "";
@@ -1790,6 +1878,19 @@ function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", pr
   document.getElementById("taskIsProductionInput").checked = isEdit ? (task.task_kind === "production") : (presetTaskKind === "production");
   document.getElementById("taskDescInput").value = isEdit ? (task.description || "") : "";
 
+  editingTaskSnapshot = isEdit ? {
+    task_id: task.task_id,
+    revision: task.revision || 1,
+    title: String(task.title || "").trim(),
+    project_id: task.project_id || "",
+    owner_member_id: task.owner_member_id || "",
+    status: task.status || "not_started",
+    start_date: task.start_date || "",
+    due_date: task.due_date || "",
+    task_kind: task.task_kind === "production" ? "production" : "standalone",
+    description: String(task.description || "").trim()
+  } : null;
+
   deleteTaskBtn.hidden = !isEdit;
   taskModal.hidden = false;
   document.getElementById("taskTitleInput").focus();
@@ -1797,6 +1898,8 @@ function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", pr
 
 function closeTaskModal() {
   if (state.saving) return;
+  hideTaskConflictBanner();
+  editingTaskSnapshot = null;
   taskModal.hidden = true;
 }
 
@@ -1809,8 +1912,7 @@ taskForm.addEventListener("submit", (e) => {
   e.preventDefault();
   if (state.saving) return;
   const taskId = document.getElementById("taskIdInput").value.trim();
-  const payload = {
-    task_id: taskId,
+  const currentValues = {
     title: document.getElementById("taskTitleInput").value.trim(),
     project_id: document.getElementById("taskProjectInput").value,
     owner_member_id: document.getElementById("taskOwnerInput").value,
@@ -1818,23 +1920,64 @@ taskForm.addEventListener("submit", (e) => {
     start_date: document.getElementById("taskStartDateInput").value,
     due_date: document.getElementById("taskDueDateInput").value,
     task_kind: document.getElementById("taskIsProductionInput").checked ? "production" : "standalone",
-    description: document.getElementById("taskDescInput").value.trim(),
-    actor_member_id: state.activeMember ? state.activeMember.member_id : ""
+    description: document.getElementById("taskDescInput").value.trim()
   };
-  if (!payload.title) {
+  if (!currentValues.title) {
     taskFormStatus.textContent = "กรุณาระบุชื่องาน";
     return;
   }
 
+  let payload;
+  if (taskId) {
+    // Send ONLY changed fields + expected_revision for Optimistic Locking
+    payload = {
+      task_id: taskId,
+      expected_revision: editingTaskSnapshot ? editingTaskSnapshot.revision : 1,
+      actor_member_id: state.activeMember ? state.activeMember.member_id : ""
+    };
+    const fields = ["title", "project_id", "owner_member_id", "status", "start_date", "due_date", "task_kind", "description"];
+    let changedCount = 0;
+    fields.forEach((key) => {
+      if (!editingTaskSnapshot || currentValues[key] !== editingTaskSnapshot[key]) {
+        payload[key] = currentValues[key];
+        changedCount += 1;
+      }
+    });
+    if (changedCount === 0) {
+      closeTaskModal();
+      return;
+    }
+  } else {
+    payload = Object.assign({
+      task_id: "",
+      actor_member_id: state.activeMember ? state.activeMember.member_id : ""
+    }, currentValues);
+  }
+
   state.saving = true;
   document.getElementById("saveTaskBtn").disabled = true;
+  deleteTaskBtn.disabled = true;
+  hideTaskConflictBanner();
   taskFormStatus.textContent = "กำลังบันทึกลง Google Sheets...";
 
   const runner = google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
       document.getElementById("saveTaskBtn").disabled = false;
+      deleteTaskBtn.disabled = false;
       if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
+      if (res && res.error_code === "TASK_CONFLICT") {
+        // Keep form open and preserve all user-entered text
+        renderCurrentView();
+        showTaskConflictBanner(res);
+        return;
+      }
+      if (res && res.error_code === "TASK_DELETED") {
+        renderCurrentView();
+        taskFormStatus.textContent = "งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น (ข้อมูลที่คุณกรอกยังคงอยู่บนหน้าจอนี้)";
+        return;
+      }
+      editingTaskSnapshot = null;
       taskModal.hidden = true;
       showToast(taskId ? `อัปเดตงาน ${res.task_id} แล้ว ✓` : `สร้างงาน ${res.task_id} แล้ว ✓`);
       renderCurrentView();
@@ -1842,6 +1985,7 @@ taskForm.addEventListener("submit", (e) => {
     .withFailureHandler((err) => {
       state.saving = false;
       document.getElementById("saveTaskBtn").disabled = false;
+      deleteTaskBtn.disabled = false;
       taskFormStatus.textContent = "เกิดข้อผิดพลาด: " + (err && err.message ? err.message : err);
     });
 
@@ -1854,20 +1998,43 @@ deleteTaskBtn.addEventListener("click", () => {
   if (!taskId || state.saving) return;
   if (!confirm(`ยืนยันลบงาน ${taskId}?`)) return;
   state.saving = true;
+  document.getElementById("saveTaskBtn").disabled = true;
+  deleteTaskBtn.disabled = true;
+  hideTaskConflictBanner();
   taskFormStatus.textContent = "กำลังลบงาน...";
   google.script.run
     .withSuccessHandler((res) => {
       state.saving = false;
+      document.getElementById("saveTaskBtn").disabled = false;
+      deleteTaskBtn.disabled = false;
       if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
+      if (res && res.error_code === "TASK_CONFLICT") {
+        renderCurrentView();
+        showTaskConflictBanner(res);
+        return;
+      }
+      if (res && res.error_code === "TASK_DELETED") {
+        editingTaskSnapshot = null;
+        taskModal.hidden = true;
+        showToast("งานนี้ถูกลบไปแล้วโดยสมาชิกคนอื่น");
+        renderCurrentView();
+        return;
+      }
+      editingTaskSnapshot = null;
       taskModal.hidden = true;
       showToast(`ลบงาน ${taskId} แล้ว`);
       renderCurrentView();
     })
     .withFailureHandler((err) => {
       state.saving = false;
+      document.getElementById("saveTaskBtn").disabled = false;
+      deleteTaskBtn.disabled = false;
       taskFormStatus.textContent = "ลบไม่สำเร็จ: " + (err && err.message ? err.message : err);
     })
-    .apiDeleteTask(taskId);
+    .apiDeleteTask({
+      task_id: taskId,
+      expected_revision: editingTaskSnapshot ? editingTaskSnapshot.revision : undefined
+    });
 });
 
 // Project Modal (Create & Edit)

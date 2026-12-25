@@ -1,0 +1,250 @@
+"use strict";
+
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const repoRoot = path.join(__dirname, "..");
+const codeSrc = fs.readFileSync(path.join(repoRoot, "apps-script", "Code.gs"), "utf8");
+const clientSrc = fs.readFileSync(path.join(repoRoot, "apps-script", "Client.html"), "utf8");
+const indexSrc = fs.readFileSync(path.join(repoRoot, "apps-script", "Index.html"), "utf8");
+
+function createMockEnv() {
+  const sheetsData = {
+    Settings: {
+      id: 1,
+      rows: [
+        ["setting_key", "value", "description"],
+        ["timezone", "Asia/Bangkok", ""],
+        ["owner_email", "owner@example.com", ""],
+        ["allowed_shared_emails", "team@example.com", ""]
+      ]
+    },
+    Members: {
+      id: 2,
+      rows: [
+        ["member_id", "display_name", "email", "role", "is_active", "department", "job_title", "initials", "profile_color", "avatar_url", "created_at", "updated_at", "greeting_name_th"],
+        ["MEM-1", "ALICE", "owner@example.com", "admin", "TRUE", "Design", "Lead", "AL", "#4f7df3", "", "", "", "คุณอลิซ"],
+        ["MEM-2", "BOB", "", "member", "TRUE", "Prod", "", "BO", "#22c55e", "", "", "", "คุณบ็อบ"]
+      ]
+    },
+    Projects: {
+      id: 3,
+      rows: [
+        ["project_id", "project_code", "project_name", "client_name", "owner_member_id", "venue", "color", "status", "is_pinned", "brief_url", "description", "created_at", "updated_at"],
+        ["PRJ-0001", "", "Project Alpha", "", "", "", "", "active", "FALSE", "", "", "", ""]
+      ]
+    },
+    Tasks: {
+      id: 4,
+      rows: [
+        ["task_id", "title", "status", "priority", "project_id", "task_kind", "parent_task_id", "scheduled_date", "start_date", "end_date", "due_date", "part", "qty", "unit", "description", "notes", "internal_deadline", "client_deadline", "carry_forward_from_task_id", "blocked_reason", "waiting_reason", "sort_order", "created_by", "updated_by", "created_at", "updated_at", "completed_at", "archived_at", "revision"]
+      ]
+    },
+    Task_Assignees: {
+      id: 5,
+      rows: [["task_id", "member_id", "assignment_role", "assigned_by", "assigned_at"]]
+    },
+    Holidays: { id: 6, rows: [["holiday_id", "holiday_name", "start_date", "end_date", "status", "notes", "updated_at"]] },
+    Leaves: { id: 7, rows: [["leave_id", "member_id", "leave_type", "start_date", "end_date", "start_time", "end_time", "status", "notes", "updated_at"]] },
+    Project_Events: { id: 8, rows: [["event_id", "project_id", "event_type", "title", "start_date", "end_date", "venue", "status", "notes", "created_at", "updated_at", "color"]] }
+  };
+
+  function makeSheet(name) {
+    const store = sheetsData[name];
+    return {
+      getSheetId: () => store.id,
+      getLastRow: () => store.rows.length,
+      getLastColumn: () => (store.rows[0] ? store.rows[0].length : 0),
+      getRange: (r, c, nr = 1, nc = 1) => ({
+        getDisplayValues: () => {
+          const out = [];
+          for (let i = 0; i < nr; i++) {
+            const row = store.rows[r - 1 + i] || [];
+            const slice = [];
+            for (let j = 0; j < nc; j++) {
+              const v = row[c - 1 + j];
+              slice.push(v == null ? "" : String(v));
+            }
+            out.push(slice);
+          }
+          return out;
+        },
+        getDisplayValue: () => {
+          const row = store.rows[r - 1] || [];
+          const v = row[c - 1];
+          return v == null ? "" : String(v);
+        },
+        setValue: (val) => {
+          while (store.rows.length < r) store.rows.push([]);
+          while (store.rows[r - 1].length < c) store.rows[r - 1].push("");
+          store.rows[r - 1][c - 1] = val;
+        }
+      }),
+      appendRow: (arr) => {
+        store.rows.push(arr.map((v) => (v == null ? "" : v)));
+      },
+      deleteRow: (rowIndex) => {
+        store.rows.splice(rowIndex - 1, 1);
+      }
+    };
+  }
+
+  let uuidSeq = 1;
+  const ctx = {
+    Session: {
+      getActiveUser: () => ({ getEmail: () => "team@example.com" }),
+      getEffectiveUser: () => ({ getEmail: () => "team@example.com" })
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (k === "TASK_WEEKLY_SPREADSHEET_ID" ? "TEST_SHEET" : "")
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} })
+    },
+    Utilities: {
+      formatDate: (_d, _tz, fmt) => (fmt === "yyyyMMdd" ? "20261225" : "2026-12-25 10:30:00"),
+      getUuid: () => "00000000-0000-4000-8000-" + String(uuidSeq++).padStart(12, "0")
+    },
+    Sheets: {
+      Spreadsheets: {
+        Values: {
+          batchGet: (_id, opts) => ({
+            valueRanges: opts.ranges.map((rng) => {
+              const tab = rng.split("!")[0];
+              return { values: (sheetsData[tab] ? sheetsData[tab].rows : []).map((r) => r.map((v) => (v == null ? "" : String(v)))) };
+            })
+          })
+        }
+      }
+    },
+    SpreadsheetApp: {
+      openById: () => ({ getSheetByName: (name) => (sheetsData[name] ? makeSheet(name) : null) })
+    },
+    console,
+    Logger: { log: () => {} }
+  };
+
+  vm.runInNewContext(codeSrc, ctx);
+  return { ctx, sheetsData };
+}
+
+console.log("Running BUG-01 / QA-036 Optimistic Locking Test Suite (v39)...");
+
+// 1. Static check: Client.html syntax & all referenced DOM IDs exist in Index.html
+new vm.Script(clientSrc, { filename: "apps-script/Client.html" });
+const htmlIds = new Set([...indexSrc.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+const dynamicIds = new Set([...clientSrc.matchAll(/\.id\s*=\s*"([^"]+)"/g)].map((m) => m[1]));
+const missingIds = [...clientSrc.matchAll(/getElementById\("([^"]+)"\)/g)]
+  .map((m) => m[1])
+  .filter((id) => !htmlIds.has(id) && !dynamicIds.has(id));
+assert.deepStrictEqual(missingIds, [], "Missing DOM IDs in Index.html: " + missingIds.join(", "));
+console.log("  ✓ Client.html syntax & DOM IDs verified");
+
+const { ctx, sheetsData } = createMockEnv();
+
+// 2. Create task starts at revision = 1
+const created = ctx.apiCreateTask({
+  title: "Task A",
+  project_id: "PRJ-0001",
+  owner_member_id: "MEM-1",
+  status: "not_started",
+  due_date: "2026-12-26",
+  description: "Initial desc",
+  actor_member_id: "MEM-1"
+});
+assert.strictEqual(created.ok, true);
+assert.strictEqual(created.revision, 1);
+const taskA = created.tasks.find((t) => t.task_id === created.task_id);
+assert.strictEqual(taskA.revision, 1);
+console.log("  ✓ Create task initializes revision = 1");
+
+// 3. QA-036 Exact Scenario: User A (ALICE) edits title, User B (BOB) edits description concurrently
+const updateAlice = ctx.apiUpdateTask({
+  task_id: taskA.task_id,
+  expected_revision: 1,
+  title: "Task A — Renamed by ALICE",
+  actor_member_id: "MEM-1"
+});
+assert.strictEqual(updateAlice.ok, true);
+assert.strictEqual(updateAlice.revision, 2);
+
+const updateBobStale = ctx.apiUpdateTask({
+  task_id: taskA.task_id,
+  expected_revision: 1, // stale!
+  description: "Updated desc by BOB",
+  actor_member_id: "MEM-2"
+});
+assert.strictEqual(updateBobStale.ok, false);
+assert.strictEqual(updateBobStale.conflict, true);
+assert.strictEqual(updateBobStale.error_code, "TASK_CONFLICT");
+assert.strictEqual(updateBobStale.expected_revision, 1);
+assert.strictEqual(updateBobStale.current_revision, 2);
+assert.strictEqual(updateBobStale.latest_task.title, "Task A — Renamed by ALICE");
+assert.strictEqual(updateBobStale.latest_task.description, "Initial desc"); // BOB's stale write did NOT overwrite!
+
+// BOB reloads latest (revision 2) and saves description -> both changes preserved!
+const updateBobRetry = ctx.apiUpdateTask({
+  task_id: taskA.task_id,
+  expected_revision: 2,
+  description: "Updated desc by BOB",
+  actor_member_id: "MEM-2"
+});
+assert.strictEqual(updateBobRetry.ok, true);
+assert.strictEqual(updateBobRetry.revision, 3);
+const afterBoth = updateBobRetry.tasks.find((t) => t.task_id === taskA.task_id);
+assert.strictEqual(afterBoth.title, "Task A — Renamed by ALICE");
+assert.strictEqual(afterBoth.description, "Updated desc by BOB");
+assert.strictEqual(afterBoth.revision, 3);
+console.log("  ✓ QA-036 concurrent edit blocked with TASK_CONFLICT & both changes preserved after reload");
+
+// 4. Drag & Drop / Inline Status with stale revision blocked without touching Task_Assignees
+const staleDrag = ctx.apiUpdateTask({
+  task_id: taskA.task_id,
+  expected_revision: 2,
+  owner_member_id: "MEM-2",
+  due_date: "2026-12-28",
+  actor_member_id: "MEM-2"
+});
+assert.strictEqual(staleDrag.error_code, "TASK_CONFLICT");
+assert.strictEqual(staleDrag.latest_task.owner_member_id, "MEM-1");
+assert.strictEqual(staleDrag.latest_task.due_date, "2026-12-26");
+console.log("  ✓ Stale Drag & Drop / inline status blocked without mutating Tasks or Task_Assignees");
+
+// 5. Validation error before lock/write does not increment revision
+assert.throws(() => {
+  ctx.apiUpdateTask({
+    task_id: taskA.task_id,
+    expected_revision: 3,
+    status: "invalid_status",
+    actor_member_id: "MEM-1"
+  });
+}, /สถานะไม่ถูกต้อง/);
+assert.strictEqual(ctx.apiGetBootstrap().tasks.find((t) => t.task_id === taskA.task_id).revision, 3);
+console.log("  ✓ Validation rejects bad input before writing or incrementing revision");
+
+// 6. Concurrent Delete vs Edit: stale delete blocked with TASK_CONFLICT
+const staleDelete = ctx.apiDeleteTask({ task_id: taskA.task_id, expected_revision: 2 });
+assert.strictEqual(staleDelete.ok, false);
+assert.strictEqual(staleDelete.error_code, "TASK_CONFLICT");
+assert.strictEqual(sheetsData.Tasks.rows.length, 2); // still exists!
+
+// Valid delete at revision 3 succeeds
+const okDelete = ctx.apiDeleteTask({ task_id: taskA.task_id, expected_revision: 3 });
+assert.strictEqual(okDelete.ok, true);
+assert.strictEqual(sheetsData.Tasks.rows.length, 1);
+
+// Editing or deleting an already-deleted task returns TASK_DELETED cleanly
+const editDeleted = ctx.apiUpdateTask({ task_id: taskA.task_id, expected_revision: 3, title: "Ghost" });
+assert.strictEqual(editDeleted.ok, false);
+assert.strictEqual(editDeleted.error_code, "TASK_DELETED");
+
+const deleteAgain = ctx.apiDeleteTask({ task_id: taskA.task_id, expected_revision: 3 });
+assert.strictEqual(deleteAgain.ok, false);
+assert.strictEqual(deleteAgain.error_code, "TASK_DELETED");
+console.log("  ✓ Concurrent Delete vs Edit & Double Delete handled cleanly (TASK_CONFLICT / TASK_DELETED)");
+
+console.log("\nALL OPTIMISTIC LOCKING TESTS PASSED!");

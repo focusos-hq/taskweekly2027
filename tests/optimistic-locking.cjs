@@ -278,11 +278,10 @@ assert.strictEqual(req2.task_id, req1.task_id);
 assert.strictEqual(sheetsData.Tasks.rows.length, 2); // header + 1 row only!
 console.log("  ✓ IMP-02 request_id idempotency returns same task_id without duplicates");
 
-// 8. UI-01: Dark wallpaper high-contrast CSS & dataset.wallpaper hook verified
-const stylesSrc = fs.readFileSync(path.join(repoRoot, "apps-script", "Styles.html"), "utf8");
-assert.ok(clientSrc.includes("document.documentElement.dataset.wallpaper = wp.key"), "Client.html must set data-wallpaper");
-assert.ok(stylesSrc.includes('html[data-wallpaper="dark"]'), "Styles.html must define dark wallpaper contrast rules");
-console.log("  ✓ UI-01 dark wallpaper contrast rules & data-wallpaper attribute verified");
+// 8. UI-01: Wallpaper locked to Light Blue ("soft") for all users
+assert.ok(clientSrc.includes('return "soft";'), "Client.html must lock wallpaper to soft (Light Blue)");
+assert.ok(!clientSrc.includes("assets/backgrounds/dark.webp"), "Dark wallpaper option must be removed");
+console.log("  ✓ UI-01 wallpaper locked to Light Blue (soft) for all users");
 
 // 9. Regression test for QA-036 date-formatted revision bug (1/1/1900 -> serial 2)
 assert.strictEqual(ctx.parseRevision_(2), 2);

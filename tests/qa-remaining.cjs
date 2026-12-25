@@ -248,12 +248,11 @@ assert.strictEqual(boot.projectEvents[2].start_date, "2027-01-02");
 assert.ok(clientSrc.includes("function renderTimelineView("), "Timeline view renderer exists");
 console.log("  ✓ QA-032: Timeline Project_Events milestones (setup/event/teardown) & task edit verified");
 
-// QA-034: Working Profile keeps server viewer.role = member on shared account + per-profile wallpaper storage
+// QA-034: Working Profile keeps server viewer.role = member on shared account + locked Light Blue wallpaper
 assert.strictEqual(boot.viewer.authMode, "shared");
 assert.strictEqual(boot.viewer.role, "member");
 assert.strictEqual(boot.viewer.canSwitchProfile, true);
-assert.ok(clientSrc.includes("return `taskweekly2027-wallpaper-${id}`"), "Per-profile wallpaper key in localStorage");
-assert.ok(clientSrc.includes("document.documentElement.dataset.wallpaper = wp.key"), "Dark wallpaper hook present");
-console.log("  ✓ QA-034: Working Profile keeps Google-account role & isolates wallpaper per member_id");
+assert.ok(clientSrc.includes('return "soft";'), "Wallpaper locked to soft (Light Blue)");
+console.log("  ✓ QA-034: Working Profile keeps Google-account role & locks Light Blue wallpaper");
 
 console.log("\nALL 8 REMAINING DEV QA CHECKS PASSED!");

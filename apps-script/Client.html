@@ -118,14 +118,9 @@ function rebuildLookups() {
   initDropdowns();
 }
 
-// Per-profile 6 wallpapers
+// Fixed standard wallpaper for everyone (Light Blue / ฟ้าอ่อน)
 const WALLPAPERS = [
-  { key: "soft", label: "ฟ้าอ่อน", path: "assets/focusos-soft-blue.png" },
-  { key: "sky", label: "ฟ้าท้องฟ้า", path: "assets/backgrounds/sky.webp" },
-  { key: "bright", label: "ฟ้าสว่าง", path: "assets/backgrounds/bright.webp" },
-  { key: "dark", label: "ฟ้าเข้ม", path: "assets/backgrounds/dark.webp" },
-  { key: "cloud", label: "เมฆอ่อน", path: "assets/backgrounds/cloud.webp" },
-  { key: "white", label: "ขาว", path: "assets/backgrounds/white.webp" }
+  { key: "soft", label: "ฟ้าอ่อน (ค่ามาตรฐาน)", path: "assets/focusos-soft-blue.png" }
 ];
 const activeMemberKey = "taskweekly2027-active-member";
 
@@ -134,22 +129,14 @@ function getMemberWallpaperKey(member) {
   return `taskweekly2027-wallpaper-${id}`;
 }
 
-function getSavedWallpaperForMember(member) {
-  try {
-    const saved = localStorage.getItem(getMemberWallpaperKey(member));
-    if (saved && WALLPAPERS.some((w) => w.key === saved)) return saved;
-  } catch (e) {}
+function getSavedWallpaperForMember(_member) {
   return "soft";
 }
 
-function applyWallpaperForMember(member, keyOverride = "") {
-  const key = keyOverride || getSavedWallpaperForMember(member);
-  const wp = WALLPAPERS.find((w) => w.key === key) || WALLPAPERS[0];
+function applyWallpaperForMember(_member, _keyOverride = "") {
+  const wp = WALLPAPERS[0];
   document.documentElement.style.setProperty("--wallpaper", `url("${assetBase}${wp.path}")`);
   document.documentElement.dataset.wallpaper = wp.key;
-  if (keyOverride) {
-    try { localStorage.setItem(getMemberWallpaperKey(member), wp.key); } catch (e) {}
-  }
 }
 applyWallpaperForMember(null);
 
@@ -1692,26 +1679,19 @@ function renderSettingsView() {
       }
     }
   } else if (tab === "appearance") {
-    const curKey = getSavedWallpaperForMember(state.activeMember);
     const grid = document.getElementById("wallpaperGrid");
     grid.textContent = "";
-    WALLPAPERS.forEach((wp) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "wallpaper-option" + (wp.key === curKey ? " is-selected" : "");
-      const thumb = document.createElement("span");
-      thumb.className = "wallpaper-thumb";
-      thumb.style.backgroundImage = `url("${assetBase}${wp.path}")`;
-      const lbl = document.createElement("strong");
-      lbl.textContent = wp.label;
-      btn.append(thumb, lbl);
-      btn.addEventListener("click", () => {
-        applyWallpaperForMember(state.activeMember, wp.key);
-        showToast(`เปลี่ยนพื้นหลังเป็น "${wp.label}" แล้ว ✓`);
-        renderSettingsView();
-      });
-      grid.appendChild(btn);
-    });
+    const wp = WALLPAPERS[0];
+    const card = document.createElement("div");
+    card.className = "wallpaper-option is-selected";
+    card.style.cursor = "default";
+    const thumb = document.createElement("span");
+    thumb.className = "wallpaper-thumb";
+    thumb.style.backgroundImage = `url("${assetBase}${wp.path}")`;
+    const lbl = document.createElement("strong");
+    lbl.textContent = wp.label;
+    card.append(thumb, lbl);
+    grid.appendChild(card);
   } else if (tab === "team") {
     renderMembersGrid();
   } else if (tab === "projects") {

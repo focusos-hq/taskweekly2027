@@ -1,6 +1,6 @@
 "use strict";
 
-var APP_VERSION_ = "v44";
+var APP_VERSION_ = "v45";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];

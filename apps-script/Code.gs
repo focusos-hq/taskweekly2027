@@ -1,6 +1,6 @@
 "use strict";
 
-var APP_VERSION_ = "v39";
+var APP_VERSION_ = "v41";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
@@ -543,8 +543,28 @@ function apiCreateTask(payload) {
   var notes = String(input.notes || "").trim().slice(0, 5000);
   var actorId = resolveActorId_(ctx, input.actor_member_id);
   var assignees = buildDeduplicatedAssignees_(ctx, input.owner_member_id, input.collaborator_member_ids);
+  var requestId = String(input.request_id || "").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
 
   return withWriteLock_(function () {
+    var cache = (typeof CacheService !== "undefined" && CacheService.getScriptCache)
+      ? CacheService.getScriptCache()
+      : null;
+    if (requestId && cache) {
+      var cachedTaskId = cache.get("tw_req_" + requestId);
+      if (cachedTaskId) {
+        var existingBootstrap = readBootstrap_();
+        if (existingBootstrap.tasks.some(function (t) { return t.task_id === cachedTaskId; })) {
+          return {
+            ok: true,
+            task_id: cachedTaskId,
+            deduplicated: true,
+            revision: 1,
+            tasks: existingBootstrap.tasks
+          };
+        }
+      }
+    }
+
     var ss = SpreadsheetApp.openById(ctx.spreadsheetId);
     var sheet = ss.getSheetByName("Tasks");
     if (!sheet) throw new Error("Tasks tab missing");
@@ -576,6 +596,9 @@ function apiCreateTask(payload) {
 
     sheet.appendRow(row);
     syncTaskAssigneesSheet_(ss, taskId, assignees, actorId, now);
+    if (requestId && cache) {
+      try { cache.put("tw_req_" + requestId, taskId, 600); } catch (e) {}
+    }
 
     return {
       ok: true,

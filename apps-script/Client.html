@@ -132,6 +132,7 @@ function applyWallpaperForMember(member, keyOverride = "") {
   const key = keyOverride || getSavedWallpaperForMember(member);
   const wp = WALLPAPERS.find((w) => w.key === key) || WALLPAPERS[0];
   document.documentElement.style.setProperty("--wallpaper", `url("${assetBase}${wp.path}")`);
+  document.documentElement.dataset.wallpaper = wp.key;
   if (keyOverride) {
     try { localStorage.setItem(getMemberWallpaperKey(member), wp.key); } catch (e) {}
   }
@@ -777,6 +778,7 @@ function createInlineComposer(memberId, dateIso) {
     closeInlineComposerPopover();
   }
 
+  let composerRequestId = generateRequestId();
   function commitComposer() {
     if (state.saving) return;
     const parsed = parseProjectColonTask(input.value);
@@ -794,6 +796,7 @@ function createInlineComposer(memberId, dateIso) {
         state.saving = false;
         closeInlineComposerPopover();
         if (res && Array.isArray(res.tasks)) state.tasks = res.tasks;
+        updateLastSyncTime();
         showToast(`เพิ่มงาน "${parsed.title}" แล้ว ✓`);
         renderCurrentView();
       })
@@ -805,6 +808,7 @@ function createInlineComposer(memberId, dateIso) {
         help.hidden = false;
       })
       .apiCreateTask({
+        request_id: composerRequestId,
         title: parsed.title,
         project_id: parsed.project_id,
         owner_member_id: memberId,
@@ -1792,6 +1796,11 @@ const conflictModalMeta = document.getElementById("conflictModalMeta");
 
 let editingTaskSnapshot = null;
 let pendingConflictLatestTask = null;
+let pendingCreateRequestId = "";
+
+function generateRequestId() {
+  return "REQ-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+}
 
 function formatConflictMetaText(latestTask) {
   if (!latestTask) return "ข้อมูลที่คุณกรอกไว้ยังไม่สูญหาย";
@@ -1890,6 +1899,7 @@ function openTaskModal(task = null, presetProjectId = "", presetOwnerId = "", pr
     task_kind: task.task_kind === "production" ? "production" : "standalone",
     description: String(task.description || "").trim()
   } : null;
+  pendingCreateRequestId = isEdit ? "" : generateRequestId();
 
   deleteTaskBtn.hidden = !isEdit;
   taskModal.hidden = false;
@@ -1948,8 +1958,10 @@ taskForm.addEventListener("submit", (e) => {
       return;
     }
   } else {
+    if (!pendingCreateRequestId) pendingCreateRequestId = generateRequestId();
     payload = Object.assign({
       task_id: "",
+      request_id: pendingCreateRequestId,
       actor_member_id: state.activeMember ? state.activeMember.member_id : ""
     }, currentValues);
   }
@@ -1978,7 +1990,9 @@ taskForm.addEventListener("submit", (e) => {
         return;
       }
       editingTaskSnapshot = null;
+      pendingCreateRequestId = "";
       taskModal.hidden = true;
+      updateLastSyncTime();
       showToast(taskId ? `อัปเดตงาน ${res.task_id} แล้ว ✓` : `สร้างงาน ${res.task_id} แล้ว ✓`);
       renderCurrentView();
     })
@@ -2557,10 +2571,93 @@ document.getElementById("navToggle").addEventListener("click", (event) => {
   event.currentTarget.title = collapsed ? "ขยายเมนู" : "ย่อเมนู";
 });
 
+// IMP-01: Manual & Visibility-Based Refresh (never overwrites open forms)
+let lastSyncMs = Date.now();
+let isRefreshingData = false;
+const syncTimeFmt = new Intl.DateTimeFormat("th-TH", {
+  timeZone: "Asia/Bangkok",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false
+});
+
+function updateLastSyncTime(dateObj = new Date()) {
+  lastSyncMs = dateObj.getTime();
+  const el = document.getElementById("lastSyncLabel");
+  if (el) el.textContent = `อัปเดตล่าสุด ${syncTimeFmt.format(dateObj)} น.`;
+}
+
+function hasOpenFormOrModal() {
+  if (state.saving || state.composer) return true;
+  const modalIds = ["taskModal", "projectModal", "leaveModal", "milestoneModal", "memberModal", "profileModal", "conflictModal"];
+  return modalIds.some((id) => {
+    const el = document.getElementById(id);
+    return el && !el.hidden;
+  });
+}
+
+function refreshFromServer(isAuto = false) {
+  if (isRefreshingData || state.saving) return;
+  if (isAuto && hasOpenFormOrModal()) return;
+  if (isAuto && Date.now() - lastSyncMs < 20000) return;
+
+  isRefreshingData = true;
+  const btn = document.getElementById("refreshDataBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "↻ กำลังซิงก์...";
+  }
+  google.script.run
+    .withSuccessHandler((fresh) => {
+      isRefreshingData = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "↻ รีเฟรชข้อมูล";
+      }
+      if (!fresh) return;
+      if (Array.isArray(fresh.tasks)) state.tasks = fresh.tasks;
+      if (Array.isArray(fresh.projects)) {
+        projects.length = 0;
+        fresh.projects.forEach((p) => projects.push(p));
+      }
+      if (Array.isArray(fresh.members)) {
+        members.length = 0;
+        fresh.members.forEach((m) => members.push(m));
+      }
+      if (Array.isArray(fresh.holidays)) state.holidays = fresh.holidays;
+      if (Array.isArray(fresh.leaves)) state.leaves = fresh.leaves;
+      if (Array.isArray(fresh.projectEvents)) state.projectEvents = fresh.projectEvents;
+      rebuildLookups();
+      updateLastSyncTime();
+      if (!isAuto) showToast("อัปเดตข้อมูลล่าสุดจาก Google Sheets แล้ว ✓");
+      renderCurrentView();
+    })
+    .withFailureHandler((err) => {
+      isRefreshingData = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "↻ รีเฟรชข้อมูล";
+      }
+      if (!isAuto) showToast("รีเฟรชไม่สำเร็จ: " + (err && err.message ? err.message : err), true);
+    })
+    .apiGetBootstrap();
+}
+
+const refreshDataBtn = document.getElementById("refreshDataBtn");
+if (refreshDataBtn) {
+  refreshDataBtn.addEventListener("click", () => refreshFromServer(false));
+}
+
 initDropdowns();
+updateLastSyncTime();
 applyActiveMember(resolveInitialMember(), false);
 if (!state.activeMember && viewer.authMode === "shared" && members.length) {
   openProfileModal(true);
 }
 setInterval(updateGreeting, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) updateGreeting(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    updateGreeting();
+    refreshFromServer(true);
+  }
+});

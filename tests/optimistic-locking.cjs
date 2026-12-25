@@ -92,10 +92,17 @@ function createMockEnv() {
   }
 
   let uuidSeq = 1;
+  const scriptCacheMap = new Map();
   const ctx = {
     Session: {
       getActiveUser: () => ({ getEmail: () => "team@example.com" }),
       getEffectiveUser: () => ({ getEmail: () => "team@example.com" })
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => (scriptCacheMap.has(k) ? scriptCacheMap.get(k) : null),
+        put: (k, v) => { scriptCacheMap.set(k, String(v)); }
+      })
     },
     PropertiesService: {
       getScriptProperties: () => ({
@@ -247,4 +254,34 @@ assert.strictEqual(deleteAgain.ok, false);
 assert.strictEqual(deleteAgain.error_code, "TASK_DELETED");
 console.log("  ✓ Concurrent Delete vs Edit & Double Delete handled cleanly (TASK_CONFLICT / TASK_DELETED)");
 
-console.log("\nALL OPTIMISTIC LOCKING TESTS PASSED!");
+// 7. IMP-02: request_id idempotency prevents duplicate tasks on retried create
+const req1 = ctx.apiCreateTask({
+  request_id: "REQ-IDEMPOTENT-001",
+  title: "Idempotent Task",
+  project_id: "PRJ-0001",
+  owner_member_id: "MEM-1",
+  status: "not_started",
+  actor_member_id: "MEM-1"
+});
+const req2 = ctx.apiCreateTask({
+  request_id: "REQ-IDEMPOTENT-001",
+  title: "Idempotent Task",
+  project_id: "PRJ-0001",
+  owner_member_id: "MEM-1",
+  status: "not_started",
+  actor_member_id: "MEM-1"
+});
+assert.strictEqual(req1.ok, true);
+assert.strictEqual(req2.ok, true);
+assert.strictEqual(req2.deduplicated, true);
+assert.strictEqual(req2.task_id, req1.task_id);
+assert.strictEqual(sheetsData.Tasks.rows.length, 2); // header + 1 row only!
+console.log("  ✓ IMP-02 request_id idempotency returns same task_id without duplicates");
+
+// 8. UI-01: Dark wallpaper high-contrast CSS & dataset.wallpaper hook verified
+const stylesSrc = fs.readFileSync(path.join(repoRoot, "apps-script", "Styles.html"), "utf8");
+assert.ok(clientSrc.includes("document.documentElement.dataset.wallpaper = wp.key"), "Client.html must set data-wallpaper");
+assert.ok(stylesSrc.includes('html[data-wallpaper="dark"]'), "Styles.html must define dark wallpaper contrast rules");
+console.log("  ✓ UI-01 dark wallpaper contrast rules & data-wallpaper attribute verified");
+
+console.log("\nALL OPTIMISTIC LOCKING, IDEMPOTENCY & UI TESTS PASSED!");

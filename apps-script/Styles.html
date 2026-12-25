@@ -617,6 +617,55 @@
   .conflict-banner-note, .conflict-modal-note { margin: 0; font-size: 11.5px; font-weight: 600; color: #b45309; }
   .conflict-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; justify-content: flex-end; }
   .conflict-modal { max-width: 440px; }
+
+  /* IMP-01: Sync Refresh Bar */
+  .heading-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sync-bar {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px;
+    border: 1px solid rgba(148, 163, 184, .35); border-radius: 999px;
+    background: rgba(255, 255, 255, .82); backdrop-filter: blur(6px);
+    font-size: 11.5px; color: #334155;
+  }
+  .sync-refresh-btn {
+    border: 0; background: transparent; padding: 0; color: #2857bb;
+    font: inherit; font-weight: 700; cursor: pointer;
+  }
+  .sync-refresh-btn:hover { text-decoration: underline; }
+  .sync-refresh-btn:disabled { opacity: .6; cursor: wait; }
+  .sync-time-label {
+    color: #64748b; padding-left: 8px; border-left: 1px solid #cbd5e1; font-size: 11px;
+  }
+
+  /* UI-01: High-contrast white text on dark wallpaper (ฟ้าเข้ม) */
+  html[data-wallpaper="dark"] .system-identity h1,
+  html[data-wallpaper="dark"] .workspace-heading h2 {
+    color: #ffffff;
+    text-shadow: 0 1px 6px rgba(15, 23, 42, .45);
+  }
+  html[data-wallpaper="dark"] .system-identity .eyebrow,
+  html[data-wallpaper="dark"] .workspace-heading .eyebrow {
+    color: rgba(226, 232, 240, .92);
+  }
+  html[data-wallpaper="dark"] .page-footer,
+  html[data-wallpaper="dark"] .page-footer span {
+    color: rgba(241, 245, 249, .92);
+    text-shadow: 0 1px 4px rgba(15, 23, 42, .45);
+  }
+  html[data-wallpaper="dark"] .view-tab:not(.active) {
+    background: rgba(255, 255, 255, .18);
+    border-color: rgba(255, 255, 255, .32);
+    color: #f8fafc;
+  }
+  html[data-wallpaper="dark"] .sync-bar {
+    background: rgba(15, 23, 42, .58);
+    border-color: rgba(255, 255, 255, .28);
+    color: #f8fafc;
+  }
+  html[data-wallpaper="dark"] .sync-refresh-btn { color: #93c5fd; }
+  html[data-wallpaper="dark"] .sync-time-label {
+    color: rgba(226, 232, 240, .88);
+    border-left-color: rgba(255, 255, 255, .28);
+  }
   .task-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
   .task-form-actions-right { display: flex; gap: 8px; margin-left: auto; }
 

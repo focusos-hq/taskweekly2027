@@ -4,7 +4,7 @@
     <base target="_top">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="https://focusos-hq.github.io/taskweekly2027/styles.css?v=v39">
+    <link rel="stylesheet" href="https://focusos-hq.github.io/taskweekly2027/styles.css?v=v41">
     <?!= include("Styles"); ?>
     <title>FocusOS · Task Weekly</title>
   </head>
@@ -84,6 +84,10 @@
           <div class="workspace-heading">
             <div><p class="eyebrow" id="sectionEyebrow">WORKSPACE</p><h2 id="sectionTitle">Task Weekly</h2></div>
             <div class="heading-actions">
+              <div class="sync-bar" id="syncBar">
+                <button type="button" class="sync-refresh-btn" id="refreshDataBtn" title="ดึงข้อมูลล่าสุดจาก Google Sheets">↻ รีเฟรชข้อมูล</button>
+                <span class="sync-time-label" id="lastSyncLabel">อัปเดตล่าสุด --:-- น.</span>
+              </div>
               <button type="button" class="primary-button" id="newTaskBtn">+ สร้างงานใหม่</button>
             </div>
           </div>

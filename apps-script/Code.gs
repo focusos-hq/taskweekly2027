@@ -1,5 +1,6 @@
 "use strict";
 
+var APP_VERSION_ = "v36";
 var ALLOWED_STATUSES_ = ["not_started", "in_progress", "review", "waiting", "completed"];
 var ALLOWED_PRIORITIES_ = ["low", "normal", "high", "urgent"];
 var ALLOWED_KINDS_ = ["standalone", "master", "sub", "production"];
@@ -416,7 +417,8 @@ function readBootstrap_() {
     tasks: ctx.tasks,
     holidays: ctx.holidays,
     leaves: ctx.leaves,
-    projectEvents: ctx.projectEvents
+    projectEvents: ctx.projectEvents,
+    appVersion: APP_VERSION_
   };
 }
 
@@ -518,7 +520,7 @@ function apiCreateTask(payload) {
 
   var projectId = String(input.project_id || "").trim();
   if (projectId && !ctx.projects.some(function (p) { return p.project_id === projectId; })) {
-    throw new Error("ไม่พบProjectที่เลือก");
+    throw new Error("ไม่พบ Project ที่เลือก");
   }
 
   var status = String(input.status || "not_started").trim();
@@ -850,7 +852,7 @@ function saveProject_(input, creating) {
         if (!info.map[k]) throw new Error(tab + " ไม่มีคอลัมน์ " + k);
       });
       function cell(v) {
-        return { userEnteredValue: typeof v === "boolean" ? { boolValue: v } : { stringValue: String(v) } };
+        return { userEnteredValue: typeof v === "boolean" ? { boolValue: v } : { stringValue: String(safeCellValue_(String(v))) } };
       }
       if (insert) {
         values[key] = recordId;
@@ -1380,6 +1382,7 @@ function doGet() {
   template.members = bootstrap.members;
   template.viewer = bootstrap.viewer;
   template.bootstrap = bootstrap;
+  template.appVersion = APP_VERSION_;
   template.assetBase = "https://chanapwork-sys.github.io/taskweekly2027/";
   return template.evaluate()
     .setTitle("FocusOS · Task Weekly")

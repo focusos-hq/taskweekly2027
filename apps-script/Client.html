@@ -2302,7 +2302,7 @@ document.getElementById("settingsGoTimeOffBtn").addEventListener("click", () => 
 document.getElementById("exportBackupJsonBtn").addEventListener("click", () => {
   const dump = {
     exported_at: new Date().toISOString(),
-    version: "v27",
+    version: bootstrap.appVersion || "v36",
     members, projects, tasks: state.tasks, holidays: state.holidays, leaves: state.leaves, projectEvents: state.projectEvents
   };
   const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
